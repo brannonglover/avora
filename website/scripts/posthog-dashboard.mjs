@@ -60,7 +60,16 @@ const UPDATE_CHECK = "avora_update_check";
 // Kept here rather than in the project's internal-traffic filter, which Cavaro
 // shares.  Events without these properties (the app's) are unaffected.
 // Each seen from several unrelated networks in Nov 2026, never from a person.
-const FAKE_SCREENS = ["360x910", "393x982", "1024x898", "1600x1333", "1381x1297"];
+// 2000x2000 is Meta's link checker, which opens and clicks around a page when
+// it's shared on Facebook, Instagram, Messenger or WhatsApp.
+const FAKE_SCREENS = [
+  "360x910",
+  "393x982",
+  "1024x898",
+  "1600x1333",
+  "1381x1297",
+  "2000x2000",
+];
 
 const AUTOMATED_BROWSER = `(
   ifNull(properties.$timezone in ('Etc/Unknown', 'UTC'), 0)
