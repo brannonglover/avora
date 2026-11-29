@@ -42,6 +42,9 @@ const SITE_HOST = "www.avorabrowser.com";
 const base = `${posthogUiHost}/api/projects/${project}`;
 
 const DOWNLOAD = "download_clicked";
+// A visitor who isn't on a Mac sending themselves the link (components/DownloadButton.tsx).
+const LINK_SENT = "download_link_sent";
+const WEBSITE_EVENTS = new Set(["$pageview", DOWNLOAD, LINK_SENT]);
 // Sent by the app once a day (src/chrome/browser/avora/avora_telemetry.cc).
 const ACTIVE = "app_active";
 // Recorded by the website for each Sparkle feed request
@@ -95,7 +98,7 @@ const events = (event, math = "total", name = event) => ({
   name,
   custom_name: name === event ? undefined : name,
   math,
-  ...(event === "$pageview" || event === DOWNLOAD
+  ...(WEBSITE_EVENTS.has(event)
     ? {
         properties: [
           { key: "$host", value: [SITE_HOST], operator: "exact", type: "event" },
@@ -302,6 +305,40 @@ const APP_INSIGHTS = [
 // to the click that fetched it.  Until a release sends app_active, every copy
 // already installed reports its "first" open that week, so the rate spikes then
 // and is meaningful from the week after.
+// The link a phone visitor sends themselves carries utm_source=send-to-mac.
+const sentLinkVisits = (() => {
+  const node = events("$pageview", "dau", "Visitors from a sent link");
+  node.properties = [
+    ...node.properties,
+    { key: "utm_source", value: ["send-to-mac"], operator: "exact", type: "event" },
+  ];
+  return node;
+})();
+
+const SEND_INSIGHTS = [
+  {
+    name: "Links sent to a Mac",
+    description:
+      "Visitors not on a Mac who sent themselves the link: by share sheet, " +
+      "copying it, or email.",
+    query: trends({
+      series: [events(LINK_SENT)],
+      dateRange: { date_from: "-90d" },
+      ...breakdown("method"),
+      trendsFilter: { display: "ActionsBarValue" },
+    }),
+  },
+  {
+    name: "Visits from a sent link",
+    description: "Visitors who came back through a link they sent themselves.",
+    query: trends({
+      series: [sentLinkVisits],
+      dateRange: { date_from: "-90d" },
+      trendsFilter: { display: "ActionsLineGraph" },
+    }),
+  },
+];
+
 const FIRST_OPEN_SERIES = [
   events(DOWNLOAD, "total", "Download clicks"),
   events(ACTIVE, "first_time_for_user", "Copies opened for the first time"),
@@ -360,6 +397,8 @@ const SECTIONS = [
       "Download clicks per day",
       "Download clicks by button",
       "Download clicks by version",
+      "Links sent to a Mac",
+      "Visits from a sent link",
     ],
   },
   {
@@ -388,7 +427,12 @@ const SECTIONS = [
   },
 ];
 
-const INSIGHTS = [...WEBSITE_INSIGHTS, ...FIRST_OPEN_INSIGHTS, ...APP_INSIGHTS];
+const INSIGHTS = [
+  ...WEBSITE_INSIGHTS,
+  ...SEND_INSIGHTS,
+  ...FIRST_OPEN_INSIGHTS,
+  ...APP_INSIGHTS,
+];
 
 // Every chart leaves out the project's internal and test traffic, the filter
 // under Project settings > "Filter out internal and test users": the

@@ -1,9 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowDownToLine } from "lucide-react";
+import { ArrowDownToLine, Check, Link, Mail, Send } from "lucide-react";
 import { downloadUrl, minimumMacOS, sizeLabel, version } from "@/lib/release";
-import { trackDownload, type DownloadPlacement } from "@/lib/analytics";
+import { siteUrl } from "@/lib/site";
+import {
+  trackDownload,
+  trackLinkSent,
+  type DownloadPlacement,
+} from "@/lib/analytics";
 
 type Fit = "ok" | "not-mac" | "intel";
 
@@ -27,9 +32,15 @@ async function detectFit(): Promise<Fit> {
 }
 
 const WARNINGS: Record<Exclude<Fit, "ok">, string> = {
-  "not-mac": "Avora is only available for Mac right now.",
+  "not-mac": "Avora is for Mac. Send yourself the link and download it there.",
   intel: "This Mac looks Intel-based. Avora needs Apple silicon for now.",
 };
+
+// The link a visitor sends to their Mac. The utm tags let the dashboard count
+// the visits that come back through it.
+const SEND_URL = `${siteUrl}/?utm_source=send-to-mac&utm_medium=self#download`;
+const SEND_TITLE = "Avora for Mac";
+const SEND_TEXT = "Download Avora, the Mac browser with vertical tabs and Spaces.";
 
 export function DownloadButton({ placement }: { placement: DownloadPlacement }) {
   const [fit, setFit] = useState<Fit>("ok");
@@ -40,15 +51,19 @@ export function DownloadButton({ placement }: { placement: DownloadPlacement }) 
 
   return (
     <div className="download">
-      <a
-        className="download-button"
-        href={downloadUrl}
-        download
-        onClick={() => trackDownload(placement, version)}
-      >
-        <ArrowDownToLine size={20} aria-hidden="true" />
-        Download for Mac
-      </a>
+      {fit === "not-mac" ? (
+        <SendToMac placement={placement} />
+      ) : (
+        <a
+          className="download-button"
+          href={downloadUrl}
+          download
+          onClick={() => trackDownload(placement, version)}
+        >
+          <ArrowDownToLine size={20} aria-hidden="true" />
+          Download for Mac
+        </a>
+      )}
       <p className="download-meta">
         Version {version} · Apple silicon · macOS {minimumMacOS}+ · {sizeLabel}
       </p>
@@ -56,6 +71,97 @@ export function DownloadButton({ placement }: { placement: DownloadPlacement }) 
         <p className="download-warning" role="status">
           {WARNINGS[fit]}
         </p>
+      )}
+      {fit === "not-mac" && (
+        <a
+          className="download-anyway"
+          href={downloadUrl}
+          download
+          onClick={() => trackDownload(placement, version)}
+        >
+          Download the Mac app anyway
+        </a>
+      )}
+    </div>
+  );
+}
+
+// For phones, tablets and other computers: the share sheet where there is one
+// (AirDrop, Messages, Mail, Notes), otherwise copy the link or email it.
+function SendToMac({ placement }: { placement: DownloadPlacement }) {
+  const [canShare, setCanShare] = useState(false);
+  const [copied, setCopied] = useState(false);
+  // Shown when the browser won't copy, as some in-app browsers refuse.
+  const [showLink, setShowLink] = useState(false);
+
+  useEffect(() => {
+    setCanShare(
+      typeof navigator.share === "function" &&
+        (navigator.canShare?.({ url: SEND_URL }) ?? true),
+    );
+  }, []);
+
+  async function share() {
+    try {
+      await navigator.share({ title: SEND_TITLE, text: SEND_TEXT, url: SEND_URL });
+      trackLinkSent("share", placement);
+    } catch {
+      // Closing the share sheet rejects too; nothing was sent.
+    }
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(SEND_URL);
+      setCopied(true);
+      trackLinkSent("copy", placement);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setShowLink(true);
+    }
+  }
+
+  const mailto = `mailto:?subject=${encodeURIComponent(SEND_TITLE)}&body=${encodeURIComponent(
+    `${SEND_TEXT}\n\n${SEND_URL}`,
+  )}`;
+
+  if (canShare) {
+    return (
+      <button type="button" className="download-button" onClick={share}>
+        <Send size={20} aria-hidden="true" />
+        Send the link to your Mac
+      </button>
+    );
+  }
+
+  return (
+    <div className="send-to-mac">
+      <button type="button" className="download-button" onClick={copy}>
+        {copied ? (
+          <Check size={20} aria-hidden="true" />
+        ) : (
+          <Link size={20} aria-hidden="true" />
+        )}
+        {copied ? "Link copied" : "Copy the link"}
+      </button>
+      <a
+        className="send-email"
+        href={mailto}
+        onClick={() => trackLinkSent("email", placement)}
+      >
+        <Mail size={18} aria-hidden="true" />
+        Email it to yourself
+      </a>
+      {showLink && (
+        <input
+          className="send-link-field"
+          aria-label="Link to Avora's download page"
+          readOnly
+          value={SEND_URL}
+          autoFocus
+          onFocus={(event) => event.currentTarget.select()}
+          onCopy={() => trackLinkSent("copy", placement)}
+        />
       )}
     </div>
   );

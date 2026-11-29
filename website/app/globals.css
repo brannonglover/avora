@@ -384,6 +384,58 @@ a {
   transform: translateY(-1px);
 }
 
+/* Send the link to your Mac, which replaces the button off a Mac. */
+button.download-button {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.download-button:focus-visible,
+.send-email:focus-visible,
+.download-anyway:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+.send-to-mac {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.send-email {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.send-link-field {
+  flex-basis: 100%;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.download-anyway {
+  display: inline-block;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  text-underline-offset: 3px;
+}
+
 .download-meta {
   margin-top: 14px;
   color: var(--muted);

@@ -17,3 +17,16 @@ export function trackDownload(placement: DownloadPlacement, version: string) {
     { transport: "sendBeacon" },
   );
 }
+
+// How a visitor who isn't on a Mac sent themselves the link: the phone's share
+// sheet (AirDrop, Messages, Mail...), the clipboard, or their mail app.
+export type LinkSendMethod = "share" | "copy" | "email";
+
+export function trackLinkSent(method: LinkSendMethod, placement: DownloadPlacement) {
+  if (!posthogKey) return;
+  posthog.capture(
+    "download_link_sent",
+    { method, placement },
+    { transport: "sendBeacon" },
+  );
+}
