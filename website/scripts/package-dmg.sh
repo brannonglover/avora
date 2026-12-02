@@ -235,9 +235,22 @@ else
 fi
 codesign --verify --deep --strict "$STAGED_APP"
 
+# Finder shows a mounted volume with its own icon only when the volume root holds
+# .VolumeIcon.icns and carries the custom-icon flag. hdiutil drops that flag when
+# copying the source folder, so it's set on a writable image, then compressed.
+#
+# The window it opens in (size, icon size, positions) is the .DS_Store that
+# scripts/dmg-layout.sh generates.
 echo "Compressing"
+cp "$STAGED_APP/Contents/Resources/app.icns" "$STAGE/root/.VolumeIcon.icns"
+cp "$SITE_DIR/scripts/dmg/DS_Store" "$STAGE/root/.DS_Store"
 hdiutil create -quiet -volname "Avora" -srcfolder "$STAGE/root" \
-  -fs APFS -format ULFO -ov "$DMG"
+  -fs APFS -format UDRW -ov "$STAGE/writable.dmg"
+hdiutil attach -quiet -nobrowse -noautoopen -mountpoint "$STAGE/mount" "$STAGE/writable.dmg"
+SetFile -a C "$STAGE/mount"
+hdiutil detach -quiet "$STAGE/mount"
+hdiutil convert -quiet "$STAGE/writable.dmg" -format ULFO -ov -o "$DMG"
+rm -f "$STAGE/writable.dmg"
 
 if [[ "$IDENTITY" != "-" ]]; then
   codesign --force --timestamp --sign "$IDENTITY" "$DMG"
