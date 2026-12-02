@@ -4,6 +4,8 @@ source_set("avora") {
   sources = [
     "avora_account_button.cc",
     "avora_account_button.h",
+    "avora_bubble.cc",
+    "avora_bubble.h",
     "avora_downloads_button.cc",
     "avora_downloads_button.h",
     "avora_downloads_panel_view.cc",

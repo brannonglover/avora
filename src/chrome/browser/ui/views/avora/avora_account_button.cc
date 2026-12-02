@@ -24,6 +24,7 @@
 #include "chrome/browser/avora/avora_window_space.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/singleton_tabs.h"
+#include "chrome/browser/ui/views/avora/avora_bubble.h"
 #include "chrome/browser/ui/views/avora/avora_lucide_icon.h"
 #include "chrome/browser/ui/views/avora/avora_window_theme.h"
 #include "third_party/skia/include/core/SkPath.h"
@@ -1254,9 +1255,7 @@ void AccountButton::ShowMenu() {
   delegate->SetContentsView(std::make_unique<AccountMenuView>(
       profile_, browser_, window_space_state_, palette));
 
-  views::Widget* widget = views::BubbleDialogDelegate::CreateBubbleDeprecated(
-      std::move(delegate),
-      views::Widget::InitParams::NATIVE_WIDGET_OWNS_WIDGET);
+  views::Widget* widget = avora::CreateAvoraBubble(std::move(delegate));
   avora::WindowTheme::MatchColorMode(widget);
   menu_widget_ = widget->GetWeakPtr();
   widget->Show();

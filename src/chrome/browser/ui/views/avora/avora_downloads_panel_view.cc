@@ -30,6 +30,7 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+#include "chrome/browser/ui/views/avora/avora_bubble.h"
 #include "chrome/browser/ui/views/avora/avora_lucide_icon.h"
 #include "chrome/browser/ui/views/avora/avora_window_theme.h"
 #include "chrome/common/chrome_paths.h"
@@ -1084,9 +1085,7 @@ void ShowDownloadsPanel(views::View* anchor,
   delegate->SetContentsView(
       std::make_unique<DownloadsPanelView>(profile, browser, palette));
 
-  views::Widget* widget = views::BubbleDialogDelegate::CreateBubbleDeprecated(
-      std::move(delegate),
-      views::Widget::InitParams::NATIVE_WIDGET_OWNS_WIDGET);
+  views::Widget* widget = avora::CreateAvoraBubble(std::move(delegate));
   avora::WindowTheme::MatchColorMode(widget);
   widget->Show();
 }

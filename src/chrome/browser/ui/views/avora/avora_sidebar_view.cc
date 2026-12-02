@@ -12,6 +12,7 @@
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/views/avora/avora_bubble.h"
 #include "chrome/browser/ui/views/avora/avora_sidebar_background.h"
 #include "chrome/browser/ui/views/avora/avora_window_theme.h"
 #include "components/favicon/core/favicon_service.h"
@@ -680,9 +681,7 @@ void AvoraSidebarView::ShowNavHistoryMenu(
 
   delegate->SetContentsView(std::move(wrapper));
 
-  auto* widget = views::BubbleDialogDelegate::CreateBubbleDeprecated(
-      std::move(delegate),
-      views::Widget::InitParams::NATIVE_WIDGET_OWNS_WIDGET);
+  auto* widget = avora::CreateAvoraBubble(std::move(delegate));
   avora::WindowTheme::MatchColorMode(widget);
   widget->Show();
 }
@@ -924,9 +923,7 @@ void AvoraSidebarView::ShowManageBubble() {
 
   delegate->SetContentsView(std::move(wrapper));
 
-  auto* widget = views::BubbleDialogDelegate::CreateBubbleDeprecated(
-      std::move(delegate),
-      views::Widget::InitParams::NATIVE_WIDGET_OWNS_WIDGET);
+  auto* widget = avora::CreateAvoraBubble(std::move(delegate));
   avora::WindowTheme::MatchColorMode(widget);
   widget->Show();
 }

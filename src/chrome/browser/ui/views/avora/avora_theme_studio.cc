@@ -20,6 +20,7 @@
 #include "chrome/browser/avora/avora_space_manager.h"
 #include "chrome/browser/avora/avora_space_theme.h"
 #include "chrome/browser/ui/color/avora_color_mixer.h"
+#include "chrome/browser/ui/views/avora/avora_bubble.h"
 #include "chrome/browser/ui/views/avora/avora_window_theme.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -902,9 +903,7 @@ void ShowThemeStudioBubble(views::View* anchor_view,
       [](ThemeStudioView* studio) { studio->Finish(/*keep=*/false); },
       base::Unretained(studio)));
 
-  views::Widget* widget = views::BubbleDialogDelegate::CreateBubbleDeprecated(
-      std::move(delegate),
-      views::Widget::InitParams::NATIVE_WIDGET_OWNS_WIDGET);
+  views::Widget* widget = avora::CreateAvoraBubble(std::move(delegate));
   avora::WindowTheme::MatchColorMode(widget);
   widget->Show();
 }

@@ -15,6 +15,7 @@
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/avora/avora_space_icons.h"
 #include "chrome/browser/avora/avora_space_theme.h"
+#include "chrome/browser/ui/views/avora/avora_bubble.h"
 #include "chrome/browser/ui/views/avora/avora_lucide_icon.h"
 #include "chrome/browser/ui/views/avora/avora_window_theme.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -555,9 +556,7 @@ void ShowSpaceEditorBubble(
       },
       base::Unretained(editor), std::move(on_accept)));
 
-  views::Widget* widget = views::BubbleDialogDelegate::CreateBubbleDeprecated(
-      std::move(delegate),
-      views::Widget::InitParams::NATIVE_WIDGET_OWNS_WIDGET);
+  views::Widget* widget = avora::CreateAvoraBubble(std::move(delegate));
   avora::WindowTheme::MatchColorMode(widget);
   widget->Show();
   editor->FocusNameField();
