@@ -14,6 +14,7 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "build/build_config.h"
 #include "chrome/browser/avora/avora_prefs.h"
 #include "chrome/browser/avora/import/avora_import_coordinator.h"
 #include "chrome/browser/profiles/profile.h"
@@ -43,6 +44,10 @@
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
+
+#if BUILDFLAG(IS_MAC)
+#include "chrome/browser/ui/views/avora/avora_caption_buttons_mac.h"
+#endif
 #include "ui/views/window/non_client_view.h"
 
 namespace avora {
@@ -502,6 +507,12 @@ bool AvoraImportOfferView::MaybeShow(BrowserWindowInterface* browser,
           widget->non_client_view()->frame_view())) {
     frame->SetBackgroundColor(kCardBg);
   }
+#if BUILDFLAG(IS_MAC)
+  // The window-modal NSWindow carries a native title bar; without this it
+  // paints a lighter strip across the header and clips the top of it, as it
+  // did for the import dialog.
+  SetTitlebarTransparent(widget->GetNativeWindow());
+#endif
   widget->Show();
   return true;
 }
