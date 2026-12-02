@@ -1,0 +1,144 @@
+<!doctype html>
+<!-- Facebook ad images, 1080x1080. One file, five variants: open ad.html?v=tabs
+     (or spaces, preview, arc, intelligence). Render all with render.sh.
+     Square so no placement crops it. People see these at ~400px wide on a
+     phone, so the words are big and each screenshot is zoomed in on one thing. -->
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=block" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0d14; --text: #edf2f5; --muted: #a3afbd;
+    --indigo: #5b6bff; --mint: #7cf3d0; --pink: #ff7ccb;
+  }
+  html, body {
+    margin: 0; width: 1080px; height: 1080px; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: "Sora", system-ui, sans-serif;
+  }
+  .stage { position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(130% 90% at 20% 0%, #1b1740 0%, var(--bg) 65%); }
+
+  .aurora span {
+    position: absolute; top: -30%; width: 40%; height: 110%;
+    filter: blur(90px); opacity: 0.35; transform-origin: top;
+  }
+  .aurora span:nth-child(1) { left: 10%; background: linear-gradient(transparent, var(--indigo) 55%, transparent); transform: skewX(-18deg); }
+  .aurora span:nth-child(2) { left: 40%; background: linear-gradient(transparent, var(--mint) 50%, transparent); transform: skewX(-12deg); opacity: 0.22; }
+  .aurora span:nth-child(3) { left: 68%; background: linear-gradient(transparent, var(--pink) 45%, transparent); transform: skewX(-8deg); }
+
+  .copy { position: absolute; left: 72px; right: 72px; top: 64px; }
+  .brand { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 600; }
+  .brand svg { width: 44px; height: 44px; }
+  h1 { margin: 40px 0 20px; font-size: 76px; line-height: 1.04; font-weight: 700; letter-spacing: -0.03em; }
+  h1 em {
+    font-style: normal;
+    background: linear-gradient(90deg, var(--indigo), var(--mint) 55%, var(--pink));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  p { margin: 0; font-size: 34px; line-height: 1.35; color: var(--muted); max-width: 900px; }
+
+  /* A window onto part of a screenshot: --x/--y are the source pixels at the
+     frame's top-left corner, --s the zoom. */
+  .frame {
+    position: absolute; overflow: hidden; background: #0f1216;
+    box-shadow: 0 0 0 1.5px rgb(237 242 245 / 0.14), 0 40px 90px rgb(0 0 0 / 0.65), 0 0 140px rgb(91 107 255 / 0.2);
+  }
+  .frame img {
+    position: absolute; left: 0; top: 0; width: 1600px; height: 1000px;
+    transform-origin: 0 0;
+    transform: scale(var(--s)) translate(calc(var(--x) * -1px), calc(var(--y) * -1px));
+  }
+  .label {
+    position: absolute; font-size: 26px; font-weight: 600; letter-spacing: 0.02em;
+    padding: 8px 18px; border-radius: 999px; background: rgb(237 242 245 / 0.1);
+    box-shadow: inset 0 0 0 1.5px rgb(237 242 245 / 0.16);
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="copy">
+    <div class="brand">
+      <svg viewBox="150 140 724 720" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="a" x1="150" y1="845" x2="874" y2="845" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#5B6BFF"/><stop offset="0.5" stop-color="#7CF3D0"/><stop offset="1" stop-color="#FF7CCB"/>
+          </linearGradient>
+        </defs>
+        <path fill-rule="evenodd" fill="url(#a)" d="M500,166 Q512,150 524,166 L858,845 L717,845 L653,704 L371,704 L307,845 L166,845 Z M512,358 L614,602 L410,602 Z"/>
+      </svg>
+      Avora Browser
+    </div>
+    <h1 id="h1"></h1>
+    <p id="sub"></p>
+  </div>
+  <div id="shots"></div>
+</div>
+
+<script>
+const SHOTS = "../../website/public/shots/";
+
+// frame: [left, top, width, height] on the 1080 canvas, and which corners round.
+// Frames that run off the right or bottom edge only round the corners you see.
+const VARIANTS = {
+  tabs: {
+    h1: "Too many tabs?<br><em>Put them down the side.</em>",
+    sub: "Avora lines your tabs up in a sidebar, where you can actually read them.",
+    frames: [{ src: "hero.png", box: [72, 470, 1008, 700], radius: "22px 0 0 0", x: 0, y: 0, s: 1.2 }],
+  },
+  spaces: {
+    h1: "Work and life,<br><em>signed in separately.</em>",
+    sub: "Every Space has its own tabs, Favorites and logins.",
+    frames: [
+      { src: "spaces.png", box: [72, 530, 446, 600], radius: "22px 22px 0 0", x: 0, y: 0, s: 1.17, label: "Work" },
+      { src: "personal.png", box: [562, 530, 446, 600], radius: "22px 22px 0 0", x: 0, y: 0, s: 1.17, label: "Personal" },
+    ],
+  },
+  preview: {
+    h1: "Peek at a link.<br><em>Stay on your page.</em>",
+    sub: "Links open in a card over what you're reading. Close it, or keep it as a tab.",
+    frames: [{ src: "preview.png", box: [72, 470, 1008, 700], radius: "22px 0 0 0", x: 300, y: 0, s: 0.8 }],
+  },
+  arc: {
+    h1: "Missing Arc?<br><em>Bring your Spaces.</em>",
+    sub: "Avora imports Arc's Spaces and pinned tabs, and keeps your tabs down the side.",
+    frames: [{ src: "hero.png", box: [72, 470, 1008, 700], radius: "22px 0 0 0", x: 0, y: 0, s: 0.75 }],
+  },
+  intelligence: {
+    h1: "Know why a page<br><em>looks the way it does.</em>",
+    sub: "Avora's Intelligence explains any element's CSS, right in DevTools.",
+    frames: [{ src: "intelligence-explain.png", box: [72, 470, 920, 700], radius: "22px 22px 0 0", x: 1032, y: 205, s: 1.62 }],
+  },
+};
+
+const v = VARIANTS[new URLSearchParams(location.search).get("v")] || VARIANTS.tabs;
+document.getElementById("h1").innerHTML = v.h1;
+document.getElementById("sub").textContent = v.sub;
+const shots = document.getElementById("shots");
+for (const f of v.frames) {
+  const [left, top, width, height] = f.box;
+  const frame = document.createElement("div");
+  frame.className = "frame";
+  Object.assign(frame.style, { left: left + "px", top: top + "px", width: width + "px", height: height + "px", borderRadius: f.radius });
+  frame.style.setProperty("--x", f.x);
+  frame.style.setProperty("--y", f.y);
+  frame.style.setProperty("--s", f.s);
+  const img = document.createElement("img");
+  img.src = SHOTS + f.src;
+  frame.appendChild(img);
+  shots.appendChild(frame);
+  if (f.label) {
+    const label = document.createElement("div");
+    label.className = "label";
+    label.textContent = f.label;
+    Object.assign(label.style, { left: left + 24 + "px", top: top - 64 + "px" });
+    shots.appendChild(label);
+  }
+}
+</script>
+</body>
+</html>

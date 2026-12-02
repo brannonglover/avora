@@ -1,0 +1,102 @@
+<!doctype html>
+<!-- Facebook cover photo, 1640x624. Render with branding/facebook/render.sh.
+     Phones show only the middle ~1110px (x 265..1375), so the words stay inside
+     that band; the screenshot may lose its right edge there. The profile picture
+     overlaps the bottom middle (about x 668..972, y 337 down), so the words sit
+     left of it and the screenshot right of it. Open with ?guides to see both. -->
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=block" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0d14;
+    --text: #edf2f5;
+    --muted: #a3afbd;
+    --indigo: #5b6bff;
+    --mint: #7cf3d0;
+    --pink: #ff7ccb;
+  }
+  html, body {
+    margin: 0;
+    width: 1640px;
+    height: 624px;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: "Sora", system-ui, sans-serif;
+    color: var(--text);
+  }
+  .stage { position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(120% 140% at 30% 0%, #1b1740 0%, var(--bg) 60%); }
+
+  /* Same aurora as the website hero. */
+  .aurora span {
+    position: absolute; top: -45%; width: 30%; height: 150%;
+    filter: blur(80px); opacity: 0.42; transform-origin: top;
+  }
+  .aurora span:nth-child(1) { left: 28%; background: linear-gradient(transparent, var(--indigo) 60%, transparent); transform: skewX(-18deg); }
+  .aurora span:nth-child(2) { left: 50%; background: linear-gradient(transparent, var(--mint) 55%, transparent); transform: skewX(-12deg); opacity: 0.3; }
+  .aurora span:nth-child(3) { left: 72%; background: linear-gradient(transparent, var(--pink) 50%, transparent); transform: skewX(-8deg); }
+
+  /* Left edge stays inside the phone crop (x >= 265); nothing below y ~315
+     may pass x ~645, where the profile circle starts. */
+  .copy { position: absolute; left: 300px; top: 140px; width: 345px; }
+  .brand { display: flex; align-items: center; gap: 14px; font-size: 26px; font-weight: 600; letter-spacing: 0.01em; }
+  .brand svg { width: 40px; height: 40px; }
+  h1 {
+    margin: 30px 0 18px; font-size: 64px; line-height: 1.05; font-weight: 700; letter-spacing: -0.025em;
+  }
+  h1 em {
+    font-style: normal;
+    background: linear-gradient(90deg, var(--indigo), var(--mint) 55%, var(--pink));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  p { margin: 0; font-size: 24px; line-height: 1.4; color: var(--muted); }
+  .url { margin-top: 26px; font-size: 20px; font-weight: 600; color: var(--mint); letter-spacing: 0.01em; }
+
+  /* Starts right of the profile circle so the tab sidebar stays visible. */
+  .shot {
+    position: absolute; left: 1000px; top: 92px; width: 700px;
+    border-radius: 16px 0 0 16px;
+    box-shadow: 0 0 0 1px rgb(237 242 245 / 0.12), 0 30px 80px rgb(0 0 0 / 0.6), 0 0 120px rgb(91 107 255 / 0.18);
+  }
+
+  /* Open cover.html?guides to see what Facebook covers or crops. */
+  .guide { display: none; position: absolute; pointer-events: none; z-index: 10; }
+  .guides .guide { display: block; }
+  .guide.circle { left: 668px; top: 337px; width: 304px; height: 304px; border-radius: 50%;
+    background: rgb(255 0 0 / 0.35); outline: 2px solid red; }
+  .guide.phone { top: 0; bottom: 0; width: 0; border-left: 2px dashed yellow; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <div class="copy">
+    <div class="brand">
+      <svg viewBox="150 140 724 720" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="a" x1="150" y1="845" x2="874" y2="845" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#5B6BFF"/><stop offset="0.5" stop-color="#7CF3D0"/><stop offset="1" stop-color="#FF7CCB"/>
+          </linearGradient>
+        </defs>
+        <path fill-rule="evenodd" fill="url(#a)" d="M500,166 Q512,150 524,166 L858,845 L717,845 L653,704 L371,704 L307,845 L166,845 Z M512,358 L614,602 L410,602 Z"/>
+      </svg>
+      Avora Browser
+    </div>
+    <h1>A place for<br><em>every tab.</em></h1>
+    <p>The Mac browser with<br>vertical tabs and Spaces<br>for work and life.</p>
+    <div class="url">avorabrowser.com</div>
+  </div>
+
+  <img class="shot" src="../../website/public/shots/hero.png" alt="">
+
+  <div class="guide circle"></div>
+  <div class="guide phone" style="left: 265px"></div>
+  <div class="guide phone" style="left: 1375px"></div>
+</div>
+<script>if (location.search.includes("guides")) document.body.classList.add("guides");</script>
+</body>
+</html>
