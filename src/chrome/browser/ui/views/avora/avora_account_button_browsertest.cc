@@ -2,6 +2,7 @@
 
 #include "chrome/browser/ui/views/avora/avora_account_button.h"
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -67,13 +68,17 @@ constexpr char kCode[] = "123456";
 
 // Answers the Avora account's requests the way Supabase does, enough to get
 // TabSyncService signed in and through a sync of an empty account: reads of
-// the shared rows find none, and writes are accepted and ignored.
+// the shared rows find none, and writes are accepted and ignored.  With
+// set_fail_pushes(), pushes of this device's changes fail as they would
+// offline.
 class FakeSupabaseAuth {
  public:
   FakeSupabaseAuth()
       : host_(GURL(sync::kSupabaseUrl).host()),
         interceptor_(base::BindRepeating(&FakeSupabaseAuth::Intercept,
                                          base::Unretained(this))) {}
+
+  void set_fail_pushes(bool fail) { fail_pushes_ = fail; }
 
  private:
   bool Intercept(content::URLLoaderInterceptor::RequestParams* params) {
@@ -84,7 +89,7 @@ class FakeSupabaseAuth {
     std::string status = "200 OK";
     std::string body = "{}";
     if (path.starts_with("/rest/v1/rpc/")) {
-      status = "204 No Content";
+      status = fail_pushes_ ? "503 Service Unavailable" : "204 No Content";
       body = "";
     } else if (path.starts_with("/rest/v1/") &&
                params->url_request.method == "GET") {
@@ -110,6 +115,8 @@ class FakeSupabaseAuth {
   }
 
   const std::string host_;
+  // Read on the IO thread by the interceptor; set before the push it affects.
+  std::atomic<bool> fail_pushes_{false};
   content::URLLoaderInterceptor interceptor_;
 };
 
@@ -192,6 +199,26 @@ class AvoraAccountButtonBrowserTest : public InProcessBrowserTest {
   views::Textfield* FindField(views::Widget* menu, const std::u16string& name) {
     return FindView<views::Textfield>(menu->GetRootView(), name);
   }
+
+  sync::TabSyncService* Service() {
+    return sync::TabSyncService::GetForProfile(browser()->GetProfile());
+  }
+
+  // Signs in through the service, as the settings page would, and waits for
+  // the first sync so later changes are this device's own to send.
+  void SignIn() {
+    sync::TabSyncService* service = Service();
+    ASSERT_TRUE(service);
+    service->RequestCode(kEmail);
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      return service->state() == sync::TabSyncService::State::kAwaitingCode;
+    }));
+    service->VerifyCode(kCode);
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      return service->state() == sync::TabSyncService::State::kSignedIn &&
+             !service->GetStatus().last_upload.is_null();
+    }));
+  }
 };
 
 // Signed out of Avora there is nobody to show: the Mac account's name and
@@ -210,6 +237,7 @@ IN_PROC_BROWSER_TEST_F(AvoraAccountButtonBrowserTest,
   EXPECT_TRUE(FindLabel(menu, u"Not signed in"));
   EXPECT_FALSE(FindLabel(menu, u"Brannon Glover"));
   EXPECT_TRUE(MenuRow(menu, u"Sign in to Avora\u2026"));
+  EXPECT_FALSE(MenuRow(menu, u"Sign Out\u2026"));
   EXPECT_TRUE(MenuRow(menu, u"Avora Settings"));
   EXPECT_TRUE(MenuRow(menu, u"Manage Extensions"));
 }
@@ -402,6 +430,89 @@ IN_PROC_BROWSER_TEST_F(AvoraAccountButtonBrowserTest,
                                     "!!document.getElementById('account')"))
         << space_id;
   }
+}
+
+// Sign Out sits beside Avora Account and asks first: Back leaves the account
+// alone, and confirming signs out and closes the menu, leaving nobody on the
+// avatar.
+IN_PROC_BROWSER_TEST_F(AvoraAccountButtonBrowserTest,
+                       SignOutAsksFirstThenSignsOut) {
+  FakeSupabaseAuth supabase;
+  SignIn();
+  sync::TabSyncService* service = Service();
+
+  views::Widget* menu = OpenMenu();
+  ASSERT_TRUE(menu);
+  ASSERT_TRUE(MenuRow(menu, u"Avora Account"));
+  Click(MenuRow(menu, u"Sign Out\u2026"));
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return FindLabel(menu, u"Sign out of Avora?"); }));
+  EXPECT_TRUE(FindLabelContaining(menu, u"They stay in your account."));
+  EXPECT_EQ(sync::TabSyncService::State::kSignedIn, service->state());
+
+  // Back: still signed in, menu as it was.
+  Click(MenuRow(menu, u"Back"));
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !FindLabel(menu, u"Sign out of Avora?") &&
+           MenuRow(menu, u"Avora Account");
+  }));
+  EXPECT_EQ(sync::TabSyncService::State::kSignedIn, service->state());
+
+  // Confirm.
+  Click(MenuRow(menu, u"Sign Out\u2026"));
+  views::Button* sign_out = nullptr;
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return FindLabel(menu, u"Sign out of Avora?") &&
+           (sign_out = MenuRow(menu, u"Sign out"));
+  }));
+  const base::WeakPtr<views::Widget> weak_menu = menu->GetWeakPtr();
+  Click(sign_out);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return service->state() == sync::TabSyncService::State::kSignedOut;
+  }));
+  EXPECT_EQ(sync::TabSyncService::Result::kSignedOut,
+            service->GetStatus().last_result);
+  ASSERT_TRUE(base::test::RunUntil([&] { return !weak_menu; }));
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return account_button() && account_button()->InitialsForTesting().empty();
+  }));
+}
+
+// When this Mac's changes can't be sent, signing out stops and says so, still
+// signed in, and offers to sign out anyway.
+IN_PROC_BROWSER_TEST_F(AvoraAccountButtonBrowserTest,
+                       SignOutWithUnsyncedChangesOffersSignOutAnyway) {
+  FakeSupabaseAuth supabase;
+  SignIn();
+  sync::TabSyncService* service = Service();
+
+  // A change made here that can't reach the account.
+  supabase.set_fail_pushes(true);
+  SpaceManager(browser()->GetProfile()->GetPrefs()).CreateSpace("Unsent");
+
+  views::Widget* menu = OpenMenu();
+  ASSERT_TRUE(menu);
+  Click(MenuRow(menu, u"Sign Out\u2026"));
+  views::Button* sign_out = nullptr;
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return sign_out = MenuRow(menu, u"Sign out"); }));
+  Click(sign_out);
+
+  views::Button* anyway = nullptr;
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return anyway = MenuRow(menu, u"Sign out anyway"); }));
+  EXPECT_TRUE(anyway->GetEnabled());
+  EXPECT_TRUE(FindLabelContaining(menu, u"still signed in"));
+  EXPECT_EQ(sync::TabSyncService::State::kSignedIn, service->state());
+  EXPECT_EQ(sync::TabSyncService::Result::kUnsyncedChanges,
+            service->GetStatus().last_result);
+
+  const base::WeakPtr<views::Widget> weak_menu = menu->GetWeakPtr();
+  Click(anyway);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return service->state() == sync::TabSyncService::State::kSignedOut;
+  }));
+  ASSERT_TRUE(base::test::RunUntil([&] { return !weak_menu; }));
 }
 
 // A second click on the avatar closes the menu it opened.

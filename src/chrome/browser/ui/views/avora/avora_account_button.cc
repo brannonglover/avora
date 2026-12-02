@@ -41,6 +41,7 @@
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/image/image.h"
+#include "ui/gfx/image/canvas_image_source.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/base/ime/text_input_type.h"
@@ -87,9 +88,13 @@ constexpr int kRowHeight = 36;
 constexpr int kTwoLineRowHeight = 46;
 constexpr int kRowIconSize = 16;
 
-// Lucide "check" and "chevron-left".
+// Lucide "check", "chevron-left" and "log-out".  "log-out" is drawn from its
+// path rather than registered in the Space icon catalog, which is also what the
+// Space icon picker offers.
 constexpr char kCheckIconPath[] = "M20 6 9 17l-5-5";
 constexpr char kChevronLeftIconPath[] = "m15 18-6-6 6-6";
+constexpr char kLogOutIconPath[] =
+    "m16 17 5-5-5-5 M21 12H9 M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4";
 
 // Sign-in pages.
 constexpr int kBackButtonSize = 24;
@@ -352,6 +357,28 @@ ui::ImageModel RowIcon(std::string_view lucide_id, SkColor color) {
       LucideIconImage(lucide_id, kRowIconSize, color));
 }
 
+// A row's icon from Lucide path data, for glyphs outside the Space catalog.
+class PathIconSource : public gfx::CanvasImageSource {
+ public:
+  PathIconSource(const char* path_data, SkColor color)
+      : gfx::CanvasImageSource(gfx::Size(kRowIconSize, kRowIconSize)),
+        path_data_(path_data),
+        color_(color) {}
+
+  void Draw(gfx::Canvas* canvas) override {
+    PaintLucidePathData(canvas, gfx::Rect(size()), path_data_, color_);
+  }
+
+ private:
+  const char* const path_data_;
+  const SkColor color_;
+};
+
+ui::ImageModel PathRowIcon(const char* path_data, SkColor color) {
+  return ui::ImageModel::FromImageSkia(
+      gfx::CanvasImageSource::MakeImageSkia<PathIconSource>(path_data, color));
+}
+
 // ── Who is signed in ──
 
 // The signed-in Avora email, or empty while signed out or mid-sign-in.
@@ -437,6 +464,18 @@ std::pair<std::u16string, SkColor> SyncLine(
           : base::NumberToString16(status.uploaded_tab_count) + u" tabs";
   return {count + u" synced \u00B7 " + Ago(status.last_upload),
           kSyncedText};
+}
+
+// Why signing out stopped short, worded as the settings page words it.
+std::u16string UnsyncedMessage(size_t count) {
+  const std::u16string what =
+      count == 1 ? u"A change on this Mac hasn\u2019t"
+                 : base::NumberToString16(count) +
+                       u" changes on this Mac haven\u2019t";
+  return what + u" reached your account yet, so you\u2019re still signed in. "
+                u"Signing out now would lose " +
+         (count == 1 ? u"it" : u"them") +
+         u". Check your connection and try again, or sign out anyway.";
 }
 
 bool IsError(sync::TabSyncService::Result result) {
@@ -654,11 +693,36 @@ class AccountMenuView : public views::View,
         ShowMessage(MessageFor(status.last_result, status.email),
                     IsError(status.last_result));
         return;
+      case Page::kSignOut:
+        // Signed out, here or from the settings page.  The Spaces and their
+        // tabs are going, and the avatar with them, so the menu goes too.
+        if (status.state != sync::TabSyncService::State::kSignedIn) {
+          if (views::Widget* widget = GetWidget()) {
+            widget->Close();
+          }
+          return;
+        }
+        if (!waiting_) {
+          return;
+        }
+        waiting_ = false;
+        if (status.last_result ==
+            sync::TabSyncService::Result::kUnsyncedChanges) {
+          sign_out_anyway_ = true;
+          SetWaiting(false, u"Sign out anyway");
+          ShowMessage(UnsyncedMessage(status.unsynced_count),
+                      /*is_error=*/true);
+          return;
+        }
+        SetWaiting(false, sign_out_anyway_ ? u"Sign out anyway" : u"Sign out");
+        ShowMessage(MessageFor(status.last_result, status.email),
+                    IsError(status.last_result));
+        return;
     }
   }
 
  private:
-  enum class Page { kMenu, kEmail, kCode };
+  enum class Page { kMenu, kEmail, kCode, kSignOut };
   enum class Slide { kNone, kForward, kBack };
 
   sync::TabSyncService* Service() {
@@ -829,11 +893,17 @@ class AccountMenuView : public views::View,
     }
 
     if (signed_in) {
-      // Signing out, and how the sync is doing, stay on the settings page.
+      // The account's settings page has the sync details; signing out is
+      // here too, beside signing in, behind a confirmation.
       page->AddChildView(std::make_unique<MenuRow>(
           CloseThen(OpenUrl(kAccountSettingsUrl)),
           RowIcon("user", RowIconColor(palette_)), u"Avora Account",
           std::u16string(), /*checked=*/false, palette_));
+      page->AddChildView(std::make_unique<MenuRow>(
+          base::BindRepeating(&AccountMenuView::ShowSignOutPage,
+                              base::Unretained(this), Slide::kForward),
+          PathRowIcon(kLogOutIconPath, RowIconColor(palette_)),
+          u"Sign Out\u2026", std::u16string(), /*checked=*/false, palette_));
     } else {
       page->AddChildView(std::make_unique<MenuRow>(
           base::BindRepeating(&AccountMenuView::StartSignIn,
@@ -924,6 +994,7 @@ class AccountMenuView : public views::View,
 
   // A sign-in page: a back chevron and title, a line of explanation, one
   // field, a message line for what went wrong, and the button that submits.
+  // The sign-out page is the same without the field.
   std::unique_ptr<views::View> BuildStepPage(
       const std::u16string& title,
       const std::u16string& explanation,
@@ -957,16 +1028,18 @@ class AccountMenuView : public views::View,
     explanation_label->SizeToFit(kMenuWidth - 24);
     page->AddChildView(std::move(explanation_label));
 
-    // The text colour is StepField's own to set.
-    field->SetFontList(SystemFont(13, gfx::Font::Weight::NORMAL));
-    field->SetBackgroundColor(palette_.sidebar_top);
-    field->SetBorder(views::CreatePaddedBorder(
-        views::CreateRoundedRectBorder(
-            1, 6, SkColorSetA(palette_.text, kFieldBorderAlpha)),
-        gfx::Insets::VH(6, 8)));
-    field->SetPreferredSize(gfx::Size(kMenuWidth - 24, kFieldHeight));
-    field->set_controller(this);
-    parts->field = page->AddChildView(std::move(field));
+    if (field) {
+      // The text colour is StepField's own to set.
+      field->SetFontList(SystemFont(13, gfx::Font::Weight::NORMAL));
+      field->SetBackgroundColor(palette_.sidebar_top);
+      field->SetBorder(views::CreatePaddedBorder(
+          views::CreateRoundedRectBorder(
+              1, 6, SkColorSetA(palette_.text, kFieldBorderAlpha)),
+          gfx::Insets::VH(6, 8)));
+      field->SetPreferredSize(gfx::Size(kMenuWidth - 24, kFieldHeight));
+      field->set_controller(this);
+      parts->field = page->AddChildView(std::move(field));
+    }
 
     auto message = MakeLabel(std::u16string(), 12, gfx::Font::Weight::NORMAL,
                              kErrorText);
@@ -1030,6 +1103,23 @@ class AccountMenuView : public views::View,
     ShowPage(Page::kCode, std::move(page), slide, parts);
   }
 
+  // ── Signing out ──
+
+  // Signing out clears this Mac of the account's Spaces and closes their tabs,
+  // so it asks first, in the words the settings page uses.
+  void ShowSignOutPage(Slide slide) {
+    sign_out_anyway_ = false;
+    StepParts parts;
+    std::unique_ptr<views::View> page = BuildStepPage(
+        u"Sign out of Avora?",
+        u"Your Spaces and tabs will be removed from this Mac, and its windows "
+        u"and tabs will close, leaving a new tab. They stay in your account.",
+        base::BindRepeating(&AccountMenuView::ShowMenuPage,
+                            base::Unretained(this), Slide::kBack),
+        /*field=*/nullptr, u"Sign out", &parts);
+    ShowPage(Page::kSignOut, std::move(page), slide, parts);
+  }
+
   void BackToEmail() {
     if (sync::TabSyncService* service = Service()) {
       service->CancelSignIn();
@@ -1062,6 +1152,11 @@ class AccountMenuView : public views::View,
       }
       SetWaiting(true, u"Signing in…");
       service->VerifyCode(code);
+    } else if (page_ == Page::kSignOut) {
+      // The service answers through OnTabSyncStatusChanged().  Signing out
+      // waits on the network, so nothing here is freed under this click.
+      SetWaiting(true, u"Signing out\u2026");
+      service->SignOut(/*discard_unsynced=*/sign_out_anyway_);
     }
   }
 
@@ -1117,6 +1212,10 @@ class AccountMenuView : public views::View,
   // A request is out to the service; its answer moves the page on, or puts
   // a message under it.
   bool waiting_ = false;
+
+  // On the sign-out page: changes couldn't be sent, and the user has been
+  // told that signing out now would lose them.
+  bool sign_out_anyway_ = false;
 
   // The menu page's line on how the tab sync is doing.  Null when signed out
   // and on the sign-in pages.
