@@ -107,8 +107,13 @@ StartupTabs StartupTabProviderImpl::GetDistributionFirstRunTabs(
   if (!browser_creator) {
     return StartupTabs();
   }
+  // Avora: outside a first run, the only first-run tab is the welcome tour
+  // for a copy of Avora that was just downloaded again (chrome_browser_main.cc
+  // adds it), and it's shown the same way.
+  const bool show_first_run_tabs = first_run::IsChromeFirstRun() ||
+                                   !browser_creator->first_run_tabs_.empty();
   StartupTabs tabs = GetInitialPrefsTabsForState(
-      first_run::IsChromeFirstRun(), browser_creator->first_run_tabs_);
+      show_first_run_tabs, browser_creator->first_run_tabs_);
   browser_creator->first_run_tabs_.clear();
 
   // Avora: a new profile's first window opens chrome://avora-welcome, a tour

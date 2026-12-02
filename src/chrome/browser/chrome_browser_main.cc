@@ -68,7 +68,9 @@
 #include "chrome/browser/profiles/profiles_state.h"
 #include "chrome/browser/segmentation_platform/chrome_browser_main_extra_parts_segmentation_platform.h"
 #include "chrome/browser/sessions/chrome_serialized_navigation_driver.h"
+#include "chrome/browser/avora/avora_fresh_download.h"
 #include "chrome/browser/avora/avora_tab_guid.h"
+#include "chrome/browser/avora/avora_urls.h"
 #include "chrome/browser/shell_integration.h"
 #include "chrome/browser/startup_data.h"
 #include "chrome/browser/translate/chrome_translate_client.h"
@@ -147,6 +149,7 @@
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/color/color_provider_manager.h"
 #include "ui/gl/gl_switches.h"
+#include "url/gurl.h"
 
 // Per-platform #include blocks, in alphabetical order.
 
@@ -1308,6 +1311,18 @@ int ChromeBrowserMainParts::PreCreateThreadsImpl() {
         !base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kAppId)) {
       browser_creator_->AddFirstRunTabs(master_prefs_->new_tabs);
     }
+  }
+
+  // Avora: a copy of Avora downloaded again, after deleting the app say, opens
+  // with the welcome tour too, though its profile had its first run long ago.
+  // Asked on every launch, first runs included, so that a first run's download
+  // is remembered and isn't welcomed a second time on the next launch.
+  // StartupTabProviderImpl::GetDistributionFirstRunTabs() opens it.
+  if (avora::IsFirstLaunchOfThisDownload(local_state) &&
+      !first_run::IsChromeFirstRun() &&
+      !base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kApp) &&
+      !base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kAppId)) {
+    browser_creator_->AddFirstRunTabs({GURL(avora::kWelcomeURL)});
   }
 #endif  // !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
 

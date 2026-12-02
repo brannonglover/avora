@@ -19,6 +19,7 @@
 #include "build/branding_buildflags.h"
 #include "build/build_config.h"
 #include "chrome/browser/about_flags.h"
+#include "chrome/browser/avora/avora_fresh_download.h"
 #include "chrome/browser/avora/avora_prefs.h"
 #include "chrome/browser/avora/avora_telemetry.h"
 #include "chrome/browser/accessibility/accessibility_labels_service.h"
@@ -1476,6 +1477,7 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
       registry);
 #endif
   autofill::prefs::RegisterLocalStatePrefs(registry);
+  avora::RegisterFreshDownloadLocalStatePrefs(registry);
   avora::RegisterTelemetryLocalStatePrefs(registry);
   breadcrumbs::RegisterPrefs(registry);
   browser_shutdown::RegisterPrefs(registry);

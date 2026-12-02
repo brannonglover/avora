@@ -24,6 +24,8 @@ source_set("avora") {
     "avora_defaults.h",
     "avora_favorites.cc",
     "avora_favorites.h",
+    "avora_fresh_download.cc",
+    "avora_fresh_download.h",
     "avora_imported_links.cc",
     "avora_imported_links.h",
     "avora_imported_link_store.cc",
@@ -179,6 +181,7 @@ source_set("unit_tests") {
 
   sources = [
     "avora_clear_site_data_unittest.cc",
+    "avora_fresh_download_unittest.cc",
     "avora_github_provider_unittest.cc",
     "avora_import_provenance_unittest.cc",
     "avora_local_user_unittest.cc",
@@ -194,6 +197,7 @@ source_set("unit_tests") {
     "//base",
     "//base/test:test_support",
     "//chrome/test:test_support",
+    "//components/prefs:test_support",
     "//testing/gtest",
     "//ui/gfx",
     "//url",
