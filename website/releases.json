@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.9.5",
+    "chromium": "155.0.8038.0",
+    "file": "Avora-1.9.5-arm64.dmg",
+    "sizeBytes": 187857169,
+    "sha256": "faad02e8233b93ba2cc409d915b041934ab24365b9b1f66e1bfec01bd8472aa1",
+    "notarized": true,
+    "edSignature": "ncjGExXsCLJeNxGSsdHJIXiOLOu0/VjR/AykUD7M98jH9kbRD/A6LaDtgKqgwl7o+xFm1iby8XFx2If6anCeCg==",
+    "gitSha": "b6e98edc55a286f139d5411b125679d580e35b1b",
+    "title": null,
+    "bullets": [
+      "Add Sign Out to the avatar menu."
+    ],
+    "status": "published",
+    "createdAt": "2026-12-02T20:43:55.208Z",
+    "publishedAt": "2026-12-02T20:46:19.781Z"
+  },
+  {
     "version": "1.9.4",
     "chromium": "155.0.8038.0",
     "file": "Avora-1.9.4-arm64.dmg",
