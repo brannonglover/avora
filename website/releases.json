@@ -1,5 +1,25 @@
 [
   {
+    "version": "1.9.4",
+    "chromium": "155.0.8038.0",
+    "file": "Avora-1.9.4-arm64.dmg",
+    "sizeBytes": 187731566,
+    "sha256": "4f3d28a336f80e711ef7e632f6e1f9ee9bae43f00fa0ca47e361e24476ae7d62",
+    "notarized": true,
+    "edSignature": "mRkSN60rndMrx8QdjmU870g+im3KWtVOSnxpxYnKM3QwRpaY1h7+/SHiG5pcypoqXymG7Pb/hTRmkAghZvC/AQ==",
+    "gitSha": "8a64f7d724221ce5b5bd642c5cacd3a65f2edd42",
+    "title": null,
+    "bullets": [
+      "Drop the title bar strip from the import offer.",
+      "Put the one importer under the Avora menu.",
+      "Close the avatar menu when the avatar is clicked again.",
+      "Sync pinned folders, and fetch icons for pages never visited here."
+    ],
+    "status": "published",
+    "createdAt": "2026-12-02T20:22:43.424Z",
+    "publishedAt": "2026-12-02T20:23:19.833Z"
+  },
+  {
     "version": "1.9.3",
     "chromium": "155.0.8038.0",
     "file": "Avora-1.9.3-arm64.dmg",
