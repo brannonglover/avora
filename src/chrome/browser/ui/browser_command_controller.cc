@@ -95,6 +95,7 @@
 #include "chrome/browser/avora/avora_import_provenance.h"
 #include "chrome/browser/avora/avora_pinned_folders.h"
 #include "chrome/browser/avora/avora_pinned_items.h"
+#include "chrome/browser/avora/avora_urls.h"
 #include "chrome/browser/avora/avora_space_manager.h"
 #include "chrome/browser/avora/import/arc_sidebar_parser.h"
 #include "chrome/browser/avora/import/avora_import_coordinator.h"
@@ -1335,6 +1336,10 @@ void BrowserCommandController::HandleCommandWithDisposition(
       }
       break;
     }
+    case IDC_AVORA_SHOW_WELCOME:
+      // Help > Tips & Tricks: switch to the tour if it's already open.
+      ShowSingletonTab(browser_, GURL(avora::kWelcomeURL));
+      break;
     case IDC_AVORA_IMPORT_ARC: {
       // Opens the one import dialog that covers every browser -- Chrome, Edge,
       // Firefox, Safari and Arc.  Arc appears there as its own source; see
@@ -1943,6 +1948,7 @@ void BrowserCommandController::InitCommandState() {
   // sidebar to hide (no vertical tab strip) simply do nothing, which keeps the
   // View menu item from flickering between enabled and greyed out.
   command_updater_->UpdateCommandEnabled(IDC_AVORA_TOGGLE_SIDEBAR, true);
+  command_updater_->UpdateCommandEnabled(IDC_AVORA_SHOW_WELCOME, true);
   command_updater_->UpdateCommandEnabled(
       IDC_RECENT_TABS_MENU, (!guest_session && !profile()->IsSystemProfile() &&
                              !profile()->IsIncognitoProfile()));

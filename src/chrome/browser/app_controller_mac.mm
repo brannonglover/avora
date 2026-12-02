@@ -47,6 +47,7 @@
 #include "chrome/browser/avora/avora_space_manager.h"
 #include "chrome/browser/avora/avora_telemetry.h"
 #include "chrome/browser/avora/avora_updater.h"
+#include "chrome/browser/avora/avora_urls.h"
 #include "chrome/browser/browser_features.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/browser_process_platform_part.h"
@@ -103,6 +104,7 @@
 #include "chrome/browser/ui/dialogs/browser_dialogs.h"
 #include "chrome/browser/ui/extensions/application_launch.h"
 #include "chrome/browser/ui/profiles/profile_picker.h"
+#include "chrome/browser/ui/singleton_tabs.h"
 #include "chrome/browser/ui/startup/first_run_service.h"
 #include "chrome/browser/ui/startup/google_chrome_scheme_util.h"
 #include "chrome/browser/ui/startup/startup_browser_creator.h"
@@ -1692,6 +1694,7 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
         case IDC_IMPORT_SETTINGS:
         case IDC_MANAGE_EXTENSIONS:
         case IDC_HELP_PAGE_VIA_MENU:
+        case IDC_AVORA_SHOW_WELCOME:
         case IDC_OPTIONS:
           enable = canOpenNewBrowser && ![self keyWindowIsModal];
           break;
@@ -1910,6 +1913,11 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
         chrome::OpenHelpWindow(profile, chrome::HelpSource::kMenu);
       }
       break;
+    case IDC_AVORA_SHOW_WELCOME:
+      // Help > Tips & Tricks with no browser window in front: open the tour
+      // in this profile's window, creating one if needed.
+      ShowSingletonTab(profile, GURL(avora::kWelcomeURL));
+      break;
     case IDC_OPTIONS:
       [self showPreferences:sender];
       break;
@@ -2034,6 +2042,7 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
   // menu items; a command missing here is greyed out regardless of what the
   // browser's own BrowserCommandController says.
   _menuState->UpdateCommandEnabled(IDC_AVORA_IMPORT_ARC, true);
+  _menuState->UpdateCommandEnabled(IDC_AVORA_SHOW_WELCOME, true);
   _menuState->UpdateCommandEnabled(IDC_SET_BROWSER_AS_DEFAULT, true);
 #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
   _menuState->UpdateCommandEnabled(IDC_FEEDBACK, true);

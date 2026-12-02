@@ -274,9 +274,13 @@ If you update this file, be sure also to update google_chrome_strings.grd. -->
 
       <!-- Avora: menu-bar entry for importing Arc's Spaces and pinned tabs.
            Lives here rather than generated_resources.grd so the Avora overlay
-           does not have to carry that whole file. -->
+           does not have to carry that whole file.
+
+           Menu titles go through l10n_util::FixUpWindowsStyleLabel(), which
+           drops a lone "&" as a Windows mnemonic marker, so a literal "&" in
+           any of these menu strings is written "&amp;&amp;". -->
       <message name="IDS_AVORA_IMPORT_ARC_MAC" desc="File menu item to import Spaces and pinned tabs from the Arc browser.">
-        Import Spaces &amp; Pins from Arc&#8230;
+        Import Spaces &amp;&amp; Pins from Arc&#8230;
       </message>
 
       <!-- Avora: View-menu entry for sliding the side nav out of the way.
@@ -284,6 +288,12 @@ If you update this file, be sure also to update google_chrome_strings.grd. -->
            keeps the overlay off generated_resources.grd. -->
       <message name="IDS_AVORA_TOGGLE_SIDEBAR_MAC" desc="View menu item that slides the side navigation out of the window so the page fills it, and back again.">
         Toggle Sidebar
+      </message>
+
+      <!-- Avora: Help-menu entry that opens chrome://avora-welcome, the
+           first-run tour, so it can be found again later. -->
+      <message name="IDS_AVORA_SHOW_WELCOME_MAC" desc="Help menu item that opens a page explaining how the browser works, with tips and keyboard shortcuts.">
+        Tips &amp;&amp; Tricks
       </message>
 
       <!-- Avora: app-menu entry for taking over as the system default

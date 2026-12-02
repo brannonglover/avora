@@ -608,6 +608,9 @@ NSMenuItem* BuildHelpMenu(NSApplication* nsapp,
                         .command_id(IDC_REPORT_UNSAFE_SITE));
   }
 #endif
+  // Avora: the first-run tour (chrome://avora-welcome), for finding it again.
+  items.push_back(Item(IDS_AVORA_SHOW_WELCOME_MAC)
+                      .command_id(IDC_AVORA_SHOW_WELCOME));
   items.push_back(Item(IDS_HELP_MAC)
                       .string_format_1(product_name)
                       .command_id(IDC_HELP_PAGE_VIA_MENU));

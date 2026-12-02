@@ -4,7 +4,8 @@
 #define CHROME_BROWSER_UI_WEBUI_AVORA_WELCOME_AVORA_WELCOME_PAGE_H_
 
 // chrome://avora-welcome is served from this compiled-in string.  It is the
-// tab a new profile opens on first run, in place of the New Tab Page.
+// tab a new profile opens on first run, in place of the New Tab Page, and
+// what Help > Tips & Tricks opens.
 //
 // The page is static: no script, so WebUI's default CSP has nothing to block,
 // and inline <style> is allowed by it.  All motion is CSS and stops under
@@ -391,7 +392,7 @@ inline constexpr char kIndexHtml[] = R"HTML(<!doctype html>
       <a href="https://www.avorabrowser.com/support"><span class="e" aria-hidden="true">&#128172;</span>Help &amp; support</a>
     </nav>
     <div class="bye">Have fun out there &#10024;</div>
-    Come back any time at <code>chrome://avora-welcome</code>
+    Find this page again any time under <b>Help &rarr; Tips &amp; Tricks</b>
   </footer>
 </main>
 </body>

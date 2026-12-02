@@ -7,6 +7,7 @@
 
 #include "base/functional/bind.h"
 #include "base/memory/ref_counted_memory.h"
+#include "chrome/browser/avora/avora_urls.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/webui/avora_welcome/avora_welcome_page.h"
 #include "chrome/common/webui_url_constants.h"
@@ -35,12 +36,12 @@ void ServePage(const std::string& path,
 }  // namespace
 
 AvoraWelcomeUIConfig::AvoraWelcomeUIConfig()
-    : DefaultWebUIConfig(content::kChromeUIScheme, avora_welcome::kHost) {}
+    : DefaultWebUIConfig(content::kChromeUIScheme, avora::kWelcomeHost) {}
 
 AvoraWelcomeUI::AvoraWelcomeUI(content::WebUI* web_ui)
     : WebUIController(web_ui) {
   content::WebUIDataSource* source = content::WebUIDataSource::CreateAndAdd(
-      Profile::FromWebUI(web_ui), avora_welcome::kHost);
+      Profile::FromWebUI(web_ui), avora::kWelcomeHost);
   source->SetRequestFilter(base::BindRepeating(&ShouldServePage),
                            base::BindRepeating(&ServePage));
 }

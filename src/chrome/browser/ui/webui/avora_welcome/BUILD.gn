@@ -11,6 +11,7 @@ source_set("avora_welcome") {
 
   deps = [
     "//base",
+    "//chrome/browser/avora",
     "//chrome/browser/profiles:profile",
     "//chrome/common",
   ]

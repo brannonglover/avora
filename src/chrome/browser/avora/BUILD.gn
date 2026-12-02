@@ -69,6 +69,7 @@ source_set("avora") {
     "avora_storage_partition.h",
     "avora_tab_space.cc",
     "avora_tab_space.h",
+    "avora_urls.h",
     "avora_tab_site_instance.cc",
     "avora_tab_site_instance.h",
     "avora_telemetry.cc",

@@ -121,8 +121,8 @@ StartupTabs StartupTabProviderImpl::GetDistributionFirstRunTabs(
   // first session, and reopening a window from the Dock comes back through
   // here.  The next launch is not a first run.
   //
-  // The URL is spelled out rather than taken from avora_welcome_ui.h, whose
-  // target depends on //chrome/browser/ui and so can't be a dependency of it.
+  // The URL is avora::kWelcomeURL (chrome/browser/avora/avora_urls.h), spelled
+  // out because this target doesn't depend on //chrome/browser/avora.
   static bool welcome_offered = false;
   if (tabs.empty() && first_run::IsChromeFirstRun() && !welcome_offered) {
     welcome_offered = true;

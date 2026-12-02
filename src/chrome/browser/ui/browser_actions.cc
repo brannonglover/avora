@@ -23,6 +23,7 @@
 #include "build/branding_buildflags.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/app/vector_icons/vector_icons.h"
+#include "chrome/browser/avora/avora_urls.h"
 #include "chrome/browser/browsing_data/browsing_data_important_sites_util.h"
 #include "chrome/browser/contextual_cueing/contextual_cueing_controller.h"
 #include "chrome/browser/contextual_cueing/features.h"
@@ -1062,6 +1063,24 @@ void BrowserActions::InitializeChromeMenuActions() {
               bwi),
           kActionAvoraToggleSidebar, IDS_AVORA_TOGGLE_SIDEBAR_MAC,
           IDS_AVORA_TOGGLE_SIDEBAR_MAC,
+          features::IsRoundedIconsEnabled() ? kDownloadIcon
+                                            : kDownloadMenuOldIcon,
+          /*is_pinnable=*/false)
+          .SetEnabled(true)
+          .Build());
+
+  // Avora: Help > Tips & Tricks opens the first-run tour, switching to it if
+  // it's already open.  Same two-part registration as the entries above.
+  root_action_item_->AddChild(
+      ChromeMenuAction(
+          base::BindRepeating(
+              [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+                 actions::ActionInvocationContext context) {
+                ::ShowSingletonTab(bwi, GURL(avora::kWelcomeURL));
+              },
+              bwi),
+          kActionAvoraShowWelcome, IDS_AVORA_SHOW_WELCOME_MAC,
+          IDS_AVORA_SHOW_WELCOME_MAC,
           features::IsRoundedIconsEnabled() ? kDownloadIcon
                                             : kDownloadMenuOldIcon,
           /*is_pinnable=*/false)
