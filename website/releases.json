@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.9.6",
+    "chromium": "155.0.8038.0",
+    "file": "Avora-1.9.6-arm64.dmg",
+    "sizeBytes": 187811383,
+    "sha256": "b9256c8cb45cbb918ef741e3b2130d56d69fc3b86f102eb18927ecf2d964b936",
+    "notarized": true,
+    "edSignature": "d9Z+9aZG9Mrl7e7uTjg/JjZRcFYO4AgJ0FqXrfgMm1dPhsxVdnJw2XtqBAZU0KnurpmkvU+R4jluCYGTnEGWBg==",
+    "gitSha": "f9171da05958e6cf5a5df61542aa9dbe65d1ea4a",
+    "title": null,
+    "bullets": [
+      "Welcome a freshly downloaded copy of Avora, not just a new profile."
+    ],
+    "status": "published",
+    "createdAt": "2026-12-02T21:07:42.595Z",
+    "publishedAt": "2026-12-02T21:09:37.029Z"
+  },
+  {
     "version": "1.9.5",
     "chromium": "155.0.8038.0",
     "file": "Avora-1.9.5-arm64.dmg",
