@@ -1,5 +1,24 @@
 [
   {
+    "version": "1.9.1",
+    "chromium": "155.0.8038.0",
+    "file": "Avora-1.9.1-arm64.dmg",
+    "sizeBytes": 186397786,
+    "sha256": "789c9d2367db5ad4ee305a7ce610841e0719fade759189023752b2b756ced055",
+    "notarized": true,
+    "edSignature": "kSxwn3chIxCsTa0lMVZbblRO+z+OYOaLNnK9VqU0n8TiQpZs/799lRg/EsiH5Xr3+wdaub1ncCedCelCZspiBA==",
+    "gitSha": "50212773cae18f0dc558b1a9f9a2dc94bf41b8fe",
+    "title": null,
+    "bullets": [
+      "Call the browser Avora instead of Chromium in its own text.",
+      "Stop Chromium's experiments from showing up in Avora.",
+      "Make bookmark import ask for one source instead of looking like it takes everything."
+    ],
+    "status": "published",
+    "createdAt": "2026-12-02T14:13:51.492Z",
+    "publishedAt": "2026-12-02T14:14:22.043Z"
+  },
+  {
     "version": "1.9.0",
     "chromium": "155.0.8038.0",
     "file": "Avora-1.9.0-arm64.dmg",
