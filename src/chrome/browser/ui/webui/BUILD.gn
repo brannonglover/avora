@@ -60,6 +60,7 @@ source_set("configs") {
     "//chrome/browser/ui/webui/about",
     "//chrome/browser/ui/webui/accessibility",
     "//chrome/browser/ui/webui/avora_settings",
+    "//chrome/browser/ui/webui/avora_welcome",
     "//chrome/browser/ui/webui/actor_internals",
     "//chrome/browser/ui/webui/autofill_and_password_manager_internals",
     "//chrome/browser/ui/webui/bluetooth_internals",

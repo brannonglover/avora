@@ -1,0 +1,17 @@
+# Copyright 2026 Avora. All rights reserved.
+
+source_set("avora_welcome") {
+  sources = [
+    "avora_welcome_page.h",
+    "avora_welcome_ui.cc",
+    "avora_welcome_ui.h",
+  ]
+
+  public_deps = [ "//content/public/browser" ]
+
+  deps = [
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/common",
+  ]
+}
