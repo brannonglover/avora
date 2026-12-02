@@ -5,12 +5,18 @@ target_cpu = "arm64"
 blink_symbol_level = 0
 dcheck_always_on = false
 
-# Leave out Chromium's field trial testing config.  Non-official builds
-# otherwise switch on every experiment in
-# testing/variations/fieldtrial_testing_config.json, so people running Avora
-# got unshipped Chromium UI: the "Continue where you left off" bar and, on
-# macOS 26, the Liquid Glass frame.  Official Chrome builds leave it out too.
-disable_fieldtrial_testing_config = true
+# Keep Chromium's field trial testing config.  Non-official builds switch on
+# every experiment in testing/variations/fieldtrial_testing_config.json, and
+# every Avora profile up to 1.8.0 was created under them.  Some leave state that
+# can't be rolled back: 1.9.0 left the config out, and profiles whose search
+# engine database had run PrepopulatedEnginesMigration hit a NOTREACHED at
+# startup, which is fatal here, so Avora crashed on launch for anyone updating.
+#
+# Unwanted UI from these experiments is switched off in Avora's code instead:
+# the session restore, Dock and PDF infobars (infobar_utils.cc) and the Liquid
+# Glass frame (ui/base/ui_base_features.cc).  Leaving the config out needs a
+# plan for every experiment with persistent state, not just this line.
+disable_fieldtrial_testing_config = false
 
 # Enable H.264/AAC/MP3 decoding.  Without these, sites that serve
 # proprietary-codec media (Instagram reels, Twitter/X video, many news
