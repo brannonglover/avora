@@ -10,6 +10,8 @@
 #include "chrome/browser/avora/avora_imported_link_store.h"
 #include "chrome/browser/ui/views/avora/avora_imported_section_view.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
+#include "chrome/browser/favicon/favicon_utils.h"
+#include "chrome/browser/ui/views/avora/avora_favicon_fetcher.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
@@ -269,6 +271,10 @@ void FavoriteButton::SetFavicon(const gfx::ImageSkia& icon) {
                 AvoraFavoritesView::kFaviconSize));
   SetImageModel(views::Button::STATE_NORMAL,
                 ui::ImageModel::FromImageSkia(resized));
+}
+
+void FavoriteButton::SetDefaultFavicon() {
+  SetImageModel(views::Button::STATE_NORMAL, favicon::GetDefaultFaviconModel());
 }
 
 BEGIN_METADATA(FavoriteButton)
@@ -822,31 +828,64 @@ void AvoraFavoritesView::LoadFavicon(FavoriteButton* button) {
       base::BindOnce(
           [](base::WeakPtr<AvoraFavoritesView> view, const std::string& url,
              const favicon_base::FaviconRawBitmapResult& result) {
-            if (!view || !result.is_valid()) {
+            if (!view) {
               return;
             }
-            gfx::ImageSkia icon =
-                gfx::Image::CreateFrom1xPNGBytes(result.bitmap_data)
-                    .AsImageSkia();
-            if (icon.isNull()) {
+            if (!result.is_valid()) {
+              // Never loaded here, e.g. a Favorite from another device.
+              view->FetchFavicon(url);
               return;
             }
-            if (icon.width() != kFaviconSize ||
-                icon.height() != kFaviconSize) {
-              icon = gfx::ImageSkiaOperations::CreateResizedImage(
-                  icon, skia::ImageOperations::RESIZE_BEST,
-                  gfx::Size(kFaviconSize, kFaviconSize));
-            }
-            for (views::View* child : view->children()) {
-              auto* btn = static_cast<FavoriteButton*>(child);
-              if (btn && btn->url() == url) {
-                btn->SetFavicon(icon);
-                break;
-              }
-            }
+            view->SetFaviconForUrl(
+                url, gfx::Image::CreateFrom1xPNGBytes(result.bitmap_data)
+                         .AsImageSkia());
           },
           weak_factory_.GetWeakPtr(), button->url()),
       &cancelable_task_tracker_);
+}
+
+void AvoraFavoritesView::FetchFavicon(const std::string& url) {
+  // The globe until the site's icon arrives, or for good if it has none.
+  for (views::View* child : children()) {
+    auto* btn = static_cast<FavoriteButton*>(child);
+    if (btn && btn->url() == url) {
+      btn->SetDefaultFavicon();
+    }
+  }
+  AvoraFaviconFetcher* fetcher =
+      browser_ ? AvoraFaviconFetcher::GetForProfile(browser_->GetProfile())
+               : nullptr;
+  if (!fetcher) {
+    return;
+  }
+  fetcher->Fetch(
+      GURL(url),
+      base::BindOnce(
+          [](base::WeakPtr<AvoraFavoritesView> view, const std::string& url,
+             const gfx::Image& icon) {
+            if (view) {
+              view->SetFaviconForUrl(url, icon.AsImageSkia());
+            }
+          },
+          weak_factory_.GetWeakPtr(), url));
+}
+
+void AvoraFavoritesView::SetFaviconForUrl(const std::string& url,
+                                          gfx::ImageSkia icon) {
+  if (icon.isNull()) {
+    return;
+  }
+  if (icon.width() != kFaviconSize || icon.height() != kFaviconSize) {
+    icon = gfx::ImageSkiaOperations::CreateResizedImage(
+        icon, skia::ImageOperations::RESIZE_BEST,
+        gfx::Size(kFaviconSize, kFaviconSize));
+  }
+  for (views::View* child : children()) {
+    auto* btn = static_cast<FavoriteButton*>(child);
+    if (btn && btn->url() == url) {
+      btn->SetFavicon(icon);
+    }
+  }
 }
 
 BEGIN_METADATA(AvoraFavoritesView)

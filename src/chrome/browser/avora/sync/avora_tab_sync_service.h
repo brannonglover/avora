@@ -214,6 +214,10 @@ class TabSyncService : public base::SupportsUserData::Data {
   // while they are this Mac's alone. Outlives an expired session, so a
   // different account signing in next clears them first.
   static constexpr char kLocalOwnerPref[] = "avora.sync.local_owner";
+  // Set once this device has caught up with folder rows (see
+  // CatchUpFolders()), or loaded the account with folder support.
+  static constexpr char kFoldersCaughtUpPref[] =
+      "avora.sync.folders_caught_up";
   static void RegisterProfilePrefs(PrefRegistrySimple* registry);
 
   bool previews_enabled() const;
@@ -278,6 +282,9 @@ class TabSyncService : public base::SupportsUserData::Data {
                 bool ok,
                 base::ListValue items);
   void FinishFirstLoad();
+  // Once per device, after the first pull with folder support: Spaces with
+  // no folders here take the account's, and the rest send theirs.
+  void CatchUpFolders();
   void ReconcileModels(bool diff_first);
   void RebaseModels();
   void OnModelsChanged();

@@ -13,6 +13,7 @@
 #include "chrome/browser/avora/avora_window_space.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "ui/base/metadata/metadata_header_macros.h"
+#include "ui/gfx/image/image_skia.h"
 #include "ui/menus/simple_menu_model.h"
 #include "ui/views/context_menu_controller.h"
 #include "ui/views/controls/button/image_button.h"
@@ -48,6 +49,8 @@ class FavoriteButton : public views::ImageButton,
   const std::string& title() const { return title_; }
 
   void SetFavicon(const gfx::ImageSkia& icon);
+  // The generic globe, for a page with no icon stored here.
+  void SetDefaultFavicon();
 
   // Whether this button's tab is the currently active tab.
   void SetActive(bool active);
@@ -165,6 +168,10 @@ class AvoraFavoritesView : public views::View,
 
   // Loads the favicon for a FavoriteButton.
   void LoadFavicon(FavoriteButton* button);
+  // For a Favorite whose page was never loaded here.
+  void FetchFavicon(const std::string& url);
+  // Every tile for `url`: two Favorites can share a page.
+  void SetFaviconForUrl(const std::string& url, gfx::ImageSkia icon);
 
   // Updates which FavoriteButton shows the active highlight based on which
   // Favorite owns the currently active tab.

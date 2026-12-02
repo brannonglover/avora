@@ -16,6 +16,8 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
+#include "chrome/browser/favicon/favicon_utils.h"
+#include "chrome/browser/ui/views/avora/avora_favicon_fetcher.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/avora/avora_tab_site_instance.h"
 #include "chrome/browser/avora/avora_tab_space.h"
@@ -938,6 +940,12 @@ void FolderTabRow::UpdateRemoveButtonVisibility() {
 void FolderTabRow::OnThemeChanged() {
   PinnedRowView::OnThemeChanged();
   title_label_->SetEnabledColor(TabTitleColor(this, /*active=*/false));
+}
+
+void FolderTabRow::SetDefaultFavicon() {
+  if (favicon_view_) {
+    favicon_view_->SetImage(favicon::GetDefaultFaviconModel());
+  }
 }
 
 void FolderTabRow::SetFavicon(const gfx::ImageSkia& icon) {
@@ -2020,43 +2028,28 @@ void AvoraPinnedSectionView::RebuildRows() {
     }
   }
 
-  // Folders grouped by the item they follow.  An anchor naming an item that
-  // is no longer a top-level pin -- unpinned, or since filed into a folder --
-  // resolves to the default, after everything, since the place it named does
-  // not exist to be drawn at any more.
-  std::set<std::string> top_item_ids;
+  // Folders drawn after the item they are anchored to.  An anchor naming an
+  // item that is no longer a top-level pin -- unpinned, or since filed into a
+  // folder -- resolves to the default, after everything, since the place it
+  // named does not exist to be drawn at any more.  Sync projects the same
+  // layout (LayOutPinnedTopLevel), so what is shared is what is drawn.
+  std::vector<std::string> top_item_ids;
+  std::map<std::string, const PinnedItemEntry*> top_item_by_id;
   for (const auto& item : top_items) {
-    top_item_ids.insert(item.id);
+    top_item_ids.push_back(item.id);
+    top_item_by_id.emplace(item.id, &item);
   }
-  std::vector<const PinnedFolder*> before_all_items;
-  std::map<std::string, std::vector<const PinnedFolder*>> folders_after_item;
-  std::vector<const PinnedFolder*> after_all_items;
+  std::map<std::string, const PinnedFolder*> folder_by_id;
   for (const auto& folder : folders) {
-    if (!folder.after_item_id) {
-      after_all_items.push_back(&folder);
-    } else if (folder.after_item_id->empty()) {
-      before_all_items.push_back(&folder);
-    } else if (top_item_ids.count(*folder.after_item_id)) {
-      folders_after_item[*folder.after_item_id].push_back(&folder);
+    folder_by_id.emplace(folder.id, &folder);
+  }
+  for (const PinnedTopLevelEntry& entry :
+       LayOutPinnedTopLevel(top_item_ids, folders)) {
+    if (entry.is_folder) {
+      add_folder(*folder_by_id.at(entry.id));
     } else {
-      after_all_items.push_back(&folder);
+      add_item_row(*top_item_by_id.at(entry.id));
     }
-  }
-
-  for (const PinnedFolder* folder : before_all_items) {
-    add_folder(*folder);
-  }
-  for (const auto& item : top_items) {
-    add_item_row(item);
-    auto after = folders_after_item.find(item.id);
-    if (after != folders_after_item.end()) {
-      for (const PinnedFolder* folder : after->second) {
-        add_folder(*folder);
-      }
-    }
-  }
-  for (const PinnedFolder* folder : after_all_items) {
-    add_folder(*folder);
   }
 
   // 1c. Live tabs whose item is no longer in the Space's list at all --
@@ -3517,25 +3510,59 @@ void AvoraPinnedSectionView::LoadFavicon(FolderTabRow* row) {
           [](base::WeakPtr<AvoraPinnedSectionView> view,
              const std::string& url,
              const favicon_base::FaviconRawBitmapResult& result) {
-            if (!view || !result.is_valid()) {
+            if (!view) {
               return;
             }
-            gfx::ImageSkia icon =
-                gfx::Image::CreateFrom1xPNGBytes(result.bitmap_data)
-                    .AsImageSkia();
-            if (icon.isNull()) {
+            if (!result.is_valid()) {
+              // Never loaded here, e.g. a pin from another device.
+              view->FetchFolderRowFavicon(url);
               return;
             }
-            for (views::View* child : view->children()) {
-              auto* row = views::AsViewClass<FolderTabRow>(child);
-              if (row && row->url() == url) {
-                row->SetFavicon(icon);
-                break;
-              }
-            }
+            view->SetFolderRowFavicon(
+                url, gfx::Image::CreateFrom1xPNGBytes(result.bitmap_data)
+                         .AsImageSkia());
           },
           weak_factory_.GetWeakPtr(), row->url()),
       &cancelable_task_tracker_);
+}
+
+void AvoraPinnedSectionView::FetchFolderRowFavicon(const std::string& url) {
+  // The globe until the site's icon arrives, or for good if it has none.
+  for (views::View* child : children()) {
+    auto* row = views::AsViewClass<FolderTabRow>(child);
+    if (row && row->url() == url) {
+      row->SetDefaultFavicon();
+    }
+  }
+  AvoraFaviconFetcher* fetcher =
+      browser_ ? AvoraFaviconFetcher::GetForProfile(browser_->GetProfile())
+               : nullptr;
+  if (!fetcher) {
+    return;
+  }
+  fetcher->Fetch(
+      GURL(url),
+      base::BindOnce(
+          [](base::WeakPtr<AvoraPinnedSectionView> view,
+             const std::string& url, const gfx::Image& icon) {
+            if (view) {
+              view->SetFolderRowFavicon(url, icon.AsImageSkia());
+            }
+          },
+          weak_factory_.GetWeakPtr(), url));
+}
+
+void AvoraPinnedSectionView::SetFolderRowFavicon(const std::string& url,
+                                                 const gfx::ImageSkia& icon) {
+  if (icon.isNull()) {
+    return;
+  }
+  for (views::View* child : children()) {
+    auto* row = views::AsViewClass<FolderTabRow>(child);
+    if (row && row->url() == url) {
+      row->SetFavicon(icon);
+    }
+  }
 }
 
 BEGIN_METADATA(AvoraPinnedSectionView)

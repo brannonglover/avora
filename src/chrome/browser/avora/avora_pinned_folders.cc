@@ -3,6 +3,7 @@
 #include "chrome/browser/avora/avora_pinned_folders.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 #include "base/functional/bind.h"
@@ -722,6 +723,86 @@ void PinnedFoldersManager::NotifyChanged() {
   for (auto& observer : observers_) {
     observer.OnPinnedFoldersChanged();
   }
+}
+
+std::vector<PinnedFolder> GetPinnedFoldersForSpace(
+    const PrefService* prefs,
+    const std::string& space_id) {
+  if (!prefs || space_id.empty() ||
+      !prefs->FindPreference(PinnedFoldersManager::kPinnedFoldersBySpacePref)) {
+    return {};
+  }
+  const base::ListValue* list =
+      prefs->GetDict(PinnedFoldersManager::kPinnedFoldersBySpacePref)
+          .FindList(space_id);
+  return list ? FoldersFromList(*list) : std::vector<PinnedFolder>();
+}
+
+void SetPinnedFoldersForSpace(PrefService* prefs,
+                              const std::string& space_id,
+                              const std::vector<PinnedFolder>& folders) {
+  if (!prefs || space_id.empty() ||
+      !prefs->FindPreference(PinnedFoldersManager::kPinnedFoldersBySpacePref)) {
+    return;
+  }
+  ScopedDictPrefUpdate update(prefs,
+                              PinnedFoldersManager::kPinnedFoldersBySpacePref);
+  if (folders.empty()) {
+    update->Remove(space_id);
+  } else {
+    update->Set(space_id, FoldersToList(folders));
+  }
+}
+
+std::vector<PinnedTopLevelEntry> LayOutPinnedTopLevel(
+    const std::vector<std::string>& top_item_ids,
+    const std::vector<PinnedFolder>& folders) {
+  const std::set<std::string> top(top_item_ids.begin(), top_item_ids.end());
+  std::vector<std::string> before_all;
+  std::map<std::string, std::vector<std::string>> after_item;
+  std::vector<std::string> after_all;
+  for (const PinnedFolder& folder : folders) {
+    if (!folder.after_item_id) {
+      after_all.push_back(folder.id);
+    } else if (folder.after_item_id->empty()) {
+      before_all.push_back(folder.id);
+    } else if (top.count(*folder.after_item_id)) {
+      after_item[*folder.after_item_id].push_back(folder.id);
+    } else {
+      after_all.push_back(folder.id);
+    }
+  }
+
+  std::vector<PinnedTopLevelEntry> layout;
+  for (const std::string& id : before_all) {
+    layout.push_back({true, id});
+  }
+  for (const std::string& item_id : top_item_ids) {
+    layout.push_back({false, item_id});
+    if (auto it = after_item.find(item_id); it != after_item.end()) {
+      for (const std::string& id : it->second) {
+        layout.push_back({true, id});
+      }
+    }
+  }
+  for (const std::string& id : after_all) {
+    layout.push_back({true, id});
+  }
+  return layout;
+}
+
+std::vector<FolderPlacement> FolderPlacementsForLayout(
+    const std::vector<PinnedTopLevelEntry>& layout) {
+  std::vector<FolderPlacement> placements;
+  std::string last_item;  // Empty: before every item.
+  for (const PinnedTopLevelEntry& entry : layout) {
+    if (entry.is_folder) {
+      placements.push_back({entry.id, last_item});
+    } else {
+      last_item = entry.id;
+    }
+  }
+  return placements;
 }
 
 void MovePinnedItemToSpace(PrefService* prefs,

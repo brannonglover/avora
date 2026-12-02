@@ -262,6 +262,36 @@ class PinnedFoldersManager : public SpaceManagerObserver {
   bool writing_ = false;
 };
 
+// A Space's folders straight from prefs, whichever Space is active: for code
+// that works across every Space at once (sync), where the active-Space
+// facade above would mean one manager per Space.
+std::vector<PinnedFolder> GetPinnedFoldersForSpace(const PrefService* prefs,
+                                                   const std::string& space_id);
+// Replaces a Space's folders.  An empty list removes the Space's entry.
+void SetPinnedFoldersForSpace(PrefService* prefs,
+                              const std::string& space_id,
+                              const std::vector<PinnedFolder>& folders);
+
+// One row of a Space's top-level pinned layout: a pinned item or a folder.
+struct PinnedTopLevelEntry {
+  bool is_folder = false;
+  std::string id;
+
+  bool operator==(const PinnedTopLevelEntry&) const = default;
+};
+
+// The top-level layout the pinned section draws: |top_item_ids| (pinned items
+// not filed in a folder, in item order) with each folder drawn after the item
+// it is anchored to (PinnedFolder::after_item_id).  An anchor that names no
+// top-level item draws the folder after everything.
+std::vector<PinnedTopLevelEntry> LayOutPinnedTopLevel(
+    const std::vector<std::string>& top_item_ids,
+    const std::vector<PinnedFolder>& folders);
+
+// The inverse: each folder's anchor for a wanted |layout|, in layout order.
+std::vector<FolderPlacement> FolderPlacementsForLayout(
+    const std::vector<PinnedTopLevelEntry>& layout);
+
 // Reassigns a pinned item to |destination_space_id|, dropping the folder
 // membership it cannot take with it.
 //

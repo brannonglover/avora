@@ -126,6 +126,9 @@ class SharedStore {
                  std::string_view scope,
                  std::vector<LocalRow> rows,
                  bool diff_first = false);
+  // Drops the baseline for `scope`, so the next Reconcile() with
+  // `diff_first` compares every row with the mirror instead.
+  void ForgetBaseline(SharedTable table, std::string_view scope);
   // Makes `rows` the baseline without recording changes: after applying
   // remote rows to the local models.
   void Rebase(SharedTable table,

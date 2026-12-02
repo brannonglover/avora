@@ -218,6 +218,8 @@ class FolderTabRow : public PinnedRowView {
 
   const std::string& url() const { return url_; }
   void SetFavicon(const gfx::ImageSkia& icon);
+  // The generic globe, for a page with no icon stored here.
+  void SetDefaultFavicon();
 
   // views::View:
   void OnThemeChanged() override;
@@ -671,6 +673,10 @@ class AvoraPinnedSectionView : public views::View,
   void OnFolderContextMenu(const std::string& folder_id,
                            const gfx::Point& screen_point);
   void LoadFavicon(FolderTabRow* row);
+  // For a pin whose page was never loaded here.
+  void FetchFolderRowFavicon(const std::string& url);
+  // Every unopened row for `url`: two pins can share a page.
+  void SetFolderRowFavicon(const std::string& url, const gfx::ImageSkia& icon);
 
   // Each context menu is built into |context_menu_model_| by its Build*
   // method, then shown by RunContextMenu(), so a test can inspect the menu

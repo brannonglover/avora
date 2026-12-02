@@ -795,5 +795,36 @@ TEST_F(PinnedFoldersManagerMigrationTest, MalformedEntryIsPreservedNotDropped) {
   EXPECT_EQ(*preserved, "not-a-list");
 }
 
+// The layout the sidebar draws and the anchors that reproduce it are inverses,
+// so sync can rebuild any arrangement it receives.
+TEST(PinnedTopLevelLayoutTest, PlacementsRoundTrip) {
+  auto folder = [](const std::string& id, std::optional<std::string> after) {
+    PinnedFolder f;
+    f.id = id;
+    f.after_item_id = std::move(after);
+    return f;
+  };
+  // "first" leads, "mid" follows item b, "gone" names an item that isn't a
+  // top-level pin any more, and "last" has no anchor.
+  const std::vector<PinnedFolder> folders = {
+      folder("first", ""), folder("mid", "b"), folder("gone", "x"),
+      folder("last", std::nullopt)};
+  const std::vector<PinnedTopLevelEntry> layout =
+      LayOutPinnedTopLevel({"a", "b", "c"}, folders);
+  EXPECT_EQ(layout, (std::vector<PinnedTopLevelEntry>{{true, "first"},
+                                                      {false, "a"},
+                                                      {false, "b"},
+                                                      {true, "mid"},
+                                                      {false, "c"},
+                                                      {true, "gone"},
+                                                      {true, "last"}}));
+
+  std::vector<PinnedFolder> placed;
+  for (const FolderPlacement& placement : FolderPlacementsForLayout(layout)) {
+    placed.push_back(folder(placement.folder_id, placement.after_item_id));
+  }
+  EXPECT_EQ(LayOutPinnedTopLevel({"a", "b", "c"}, placed), layout);
+}
+
 }  // namespace
 }  // namespace avora

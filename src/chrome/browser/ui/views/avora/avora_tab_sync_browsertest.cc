@@ -24,6 +24,7 @@
 #include "base/test/run_until.h"
 #include "base/uuid.h"
 #include "base/values.h"
+#include "chrome/browser/avora/avora_pinned_folders.h"
 #include "chrome/browser/avora/avora_sidebar_item.h"
 #include "chrome/browser/avora/avora_profile.h"
 #include "chrome/browser/avora/avora_space_manager.h"
@@ -634,6 +635,98 @@ IN_PROC_BROWSER_TEST_F(AvoraTabSyncBrowserTest, RemoteChangesComeDown) {
     }
     return false;
   }));
+}
+
+// Pinned folders go both ways: another device's folder arrives with its pins
+// filed in it, and a folder made here goes up with its members' parent_id.
+IN_PROC_BROWSER_TEST_F(AvoraTabSyncBrowserTest, FoldersSyncBothWays) {
+  SignInThroughSettings();
+  const std::string space = LocalSpaceId();
+  ASSERT_TRUE(
+      base::test::RunUntil([&] { return !!supabase_->Row("spaces", space); }));
+
+  // Another device: a folder, a pin in it, and a pin above it.
+  const std::string folder_id =
+      base::Uuid::GenerateRandomV4().AsLowercaseString();
+  const std::string filed_id =
+      base::Uuid::GenerateRandomV4().AsLowercaseString();
+  const GURL top = TestURL("top.example");
+  const GURL filed = TestURL("filed.example");
+  base::DictValue folder;
+  folder.Set("id", folder_id);
+  folder.Set("space_id", space);
+  folder.Set("kind", "folder");
+  folder.Set("url", "");
+  folder.Set("title", "Storybook");
+  folder.Set("position", "a1");
+  supabase_->PhoneWrites("items", std::move(folder));
+  base::DictValue in_folder;
+  in_folder.Set("id", filed_id);
+  in_folder.Set("space_id", space);
+  in_folder.Set("kind", "pinned");
+  in_folder.Set("parent_id", folder_id);
+  in_folder.Set("url", filed.spec());
+  in_folder.Set("title", "Filed");
+  in_folder.Set("position", "a0");
+  supabase_->PhoneWrites("items", std::move(in_folder));
+  base::DictValue above;
+  above.Set("id", base::Uuid::GenerateRandomV4().AsLowercaseString());
+  above.Set("space_id", space);
+  above.Set("kind", "pinned");
+  above.Set("url", top.spec());
+  above.Set("title", "Top");
+  above.Set("position", "a0");
+  supabase_->PhoneWrites("items", std::move(above));
+
+  const auto item_for = [&](const GURL& url) {
+    for (const SidebarItem& item :
+         SidebarItemStore(prefs()).GetItems(space, SidebarItemType::kPinned)) {
+      if (item.url == url.spec()) {
+        return item.id;
+      }
+    }
+    return std::string();
+  };
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    const std::vector<PinnedFolder> folders =
+        GetPinnedFoldersForSpace(prefs(), space);
+    return folders.size() == 1 && folders[0].ordered_item_ids.size() == 1;
+  }));
+  // Drawn as the other device has it: Top, then the folder.
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    const std::string top_id = item_for(top);
+    return !top_id.empty() &&
+           LayOutPinnedTopLevel({top_id},
+                                GetPinnedFoldersForSpace(prefs(), space)) ==
+               std::vector<PinnedTopLevelEntry>{{false, top_id},
+                                                {true, folder_id}};
+  }));
+  std::vector<PinnedFolder> folders = GetPinnedFoldersForSpace(prefs(), space);
+  EXPECT_EQ(folders[0].name, "Storybook");
+  EXPECT_EQ(folders[0].ordered_item_ids[0], item_for(filed));
+
+  // Here: a new folder, and the top pin filed into it.
+  PinnedFoldersManager manager(prefs());
+  manager.SetWindowActiveSpaceId(space);
+  const std::string mine = manager.AddFolder("Mine");
+  manager.MoveItemToFolder(item_for(top), mine);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    std::optional<base::DictValue> row = supabase_->Row("items", mine);
+    return row && FakeSupabase::IsLive(*row);
+  }));
+  std::optional<base::DictValue> mine_row = supabase_->Row("items", mine);
+  EXPECT_EQ(*mine_row->FindString("kind"), "folder");
+  EXPECT_EQ(*mine_row->FindString("title"), "Mine");
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    std::vector<base::DictValue> rows = supabase_->LiveItemsWithUrl(top);
+    const std::string* parent =
+        rows.size() == 1 ? rows[0].FindString("parent_id") : nullptr;
+    return parent && *parent == mine;
+  }));
+  // The other device's folder kept its pin.
+  std::optional<base::DictValue> filed_row = supabase_->Row("items", filed_id);
+  ASSERT_TRUE(filed_row && filed_row->FindString("parent_id"));
+  EXPECT_EQ(*filed_row->FindString("parent_id"), folder_id);
 }
 
 // Signing in to an account that already has this Mac's Space and tab links

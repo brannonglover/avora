@@ -643,6 +643,8 @@ void TabSyncService::OnPulled(bool full,
 
   if (full) {
     FinishFirstLoad();
+  } else if (!profile_->GetPrefs()->GetBoolean(kFoldersCaughtUpPref)) {
+    CatchUpFolders();
   } else {
     RebaseModels();
   }
@@ -695,6 +697,26 @@ void TabSyncService::FinishFirstLoad() {
   }
   shared_->set_loaded();
   shared_->SaveNow();
+  profile_->GetPrefs()->SetBoolean(kFoldersCaughtUpPref, true);
+}
+
+void TabSyncService::CatchUpFolders() {
+  // Builds before this one applied pinned items flat and never sent folders,
+  // so the mirror may hold folders this device never showed, and this
+  // device may have folders (or folder moves) the account never saw.
+  {
+    base::AutoReset<bool> applying(&applying_, true);
+    models_->ApplyMirroredFolders(*shared_);
+  }
+  shared_->Rebase(SharedTable::kSpaces, SharedModels::kSpacesScope,
+                  models_->ProjectSpaces());
+  // Compared with the mirror rather than the last baseline, so whatever
+  // differs here goes up: the folders of a Space that kept its own, and
+  // positions where this device's order isn't the account's.
+  shared_->ForgetBaseline(SharedTable::kItems, SharedModels::kSidebarScope);
+  shared_->Reconcile(SharedTable::kItems, SharedModels::kSidebarScope,
+                     models_->ProjectSidebar(), /*diff_first=*/true);
+  profile_->GetPrefs()->SetBoolean(kFoldersCaughtUpPref, true);
 }
 
 void TabSyncService::ReconcileModels(bool diff_first) {
@@ -987,6 +1009,7 @@ std::vector<TabSyncService::TodayTab> TabSyncService::TodayTabsForSpace(
 void TabSyncService::RegisterProfilePrefs(PrefRegistrySimple* registry) {
   registry->RegisterBooleanPref(kPreviewsEnabledPref, true);
   registry->RegisterStringPref(kLocalOwnerPref, std::string());
+  registry->RegisterBooleanPref(kFoldersCaughtUpPref, false);
 }
 
 bool TabSyncService::previews_enabled() const {

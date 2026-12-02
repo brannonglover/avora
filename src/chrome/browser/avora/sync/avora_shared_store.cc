@@ -532,6 +532,10 @@ void SharedStore::Reconcile(SharedTable table,
   baseline.rows = std::move(current);
 }
 
+void SharedStore::ForgetBaseline(SharedTable table, std::string_view scope) {
+  baselines_.erase({table, std::string(scope)});
+}
+
 void SharedStore::Rebase(SharedTable table,
                          std::string_view scope,
                          std::vector<LocalRow> rows) {
