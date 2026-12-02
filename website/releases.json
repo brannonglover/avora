@@ -1,5 +1,24 @@
 [
   {
+    "version": "1.9.3",
+    "chromium": "155.0.8038.0",
+    "file": "Avora-1.9.3-arm64.dmg",
+    "sizeBytes": 187824346,
+    "sha256": "0bd4957e1d477449c57b87d3923ea822a5b94fce1af8dd5922dbbca57a93e3f8",
+    "notarized": true,
+    "edSignature": "9tokN5dQdGxtV8f8k07V8DrEVgfVHqKKUFEEJx1b/YCIkz3Yadeqjl9SUrYtb3RBWlQt8PT6YVOlzAdDcXySDg==",
+    "gitSha": "ec4e1af7552daa0103022916ae26fa457e436254",
+    "title": null,
+    "bullets": [
+      "Add Help > Tips & Tricks to reopen the welcome tour.",
+      "Open a welcome tour on first run instead of the New Tab Page.",
+      "Free Avora's popups when they close, so a theme change can't crash."
+    ],
+    "status": "published",
+    "createdAt": "2026-12-02T19:03:32.557Z",
+    "publishedAt": "2026-12-02T19:06:10.340Z"
+  },
+  {
     "version": "1.9.1",
     "chromium": "155.0.8038.0",
     "file": "Avora-1.9.1-arm64.dmg",
