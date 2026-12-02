@@ -5194,6 +5194,16 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
     return HTCLIENT;
   }
 
+  // Avora: infobars sit above the content card, in the gutter and inside the
+  // top container's bounds, so the checks below would call a press on their
+  // buttons, links or close button a window drag.
+  if (infobar_container_ && infobar_container_->GetVisible()) {
+    gfx::Point test_point(point);
+    if (ConvertedHitTest(parent(), infobar_container_, &test_point)) {
+      return HTCLIENT;
+    }
+  }
+
   if (avora_sidebar_header_ && avora_sidebar_header_->GetVisible()) {
     gfx::Point test_point(point);
     if (ConvertedHitTest(parent(), avora_sidebar_header_, &test_point)) {

@@ -13,7 +13,6 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/metrics/histogram_functions.h"
-#include "base/rand_util.h"
 #include "build/branding_buildflags.h"
 #include "build/buildflag.h"
 #include "chrome/browser/browser_process.h"
@@ -49,17 +48,6 @@
 
 #if BUILDFLAG(CHROME_FOR_TESTING)
 #include "chrome/browser/ui/startup/chrome_for_testing_infobar_delegate.h"
-#endif
-
-#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
-#include "chrome/browser/ui/browser_window/public/browser_window_features.h"
-#include "chrome/browser/ui/pdf/infobar/pdf_infobar_controller.h"
-#include "chrome/browser/ui/startup/default_browser_prompt/pin_infobar/pin_infobar_controller.h"
-#endif
-
-#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
-#include "chrome/browser/ui/views/session_restore_infobar/session_restore_infobar_controller.h"
-#include "chrome/browser/ui/views/session_restore_infobar/session_restore_infobar_model.h"
 #endif
 
 #if BUILDFLAG(IS_WIN) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
@@ -322,56 +310,19 @@ void AddInfoBarsIfNecessary(BrowserWindowInterface* browser,
     return;
   }
 
-#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
-  if (base::FeatureList::IsEnabled(features::kSessionRestoreInfobar)) {
-    auto* session_restore_infobar_controller =
-        session_restore_infobar::SessionRestoreInfobarController::From(browser);
-    session_restore_infobar_controller->MaybeShowInfoBar(*profile,
-                                                         is_post_crash_launch);
-  }
-#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
+  // Avora: no "Continue where you left off" infobar.  Avora restores the last
+  // session by default (see SessionStartupPref::GetDefaultStartupType), so the
+  // bar only announces what always happens, at the top of every new window.
+  // Non-official builds turn the experiment on from the field trial testing
+  // config, which is why it showed up at all.
 
   // The default browser prompt should only be shown after the first run.
   if (is_first_run == chrome::startup::IsFirstRun::kNo) {
-#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
-    if (base::FeatureList::IsEnabled(features::kSeparateDefaultAndPinPrompt)) {
-      const int seed = features::kSeparateDefaultAndPinPromptRandSeed.Get();
-      const int choice = (seed > 0) ? (seed % 2) : base::RandIntInclusive(0, 1);
-
-      base::OnceCallback<void(bool)> pdf_callback = base::DoNothing();
-      if (base::FeatureList::IsEnabled(features::kPdfInfoBar)) {
-        pdf_callback = base::BindOnce(
-            &pdf::infobar::PdfInfoBarController::MaybeShowInfoBarAtStartup,
-            browser->GetWeakPtr());
-      }
-
-      if (choice == 0) {
-        // Experiment Arm 1: Show default browser prompt first, then PDF.
-        ShowDefaultBrowserPrompt(profile, std::move(pdf_callback));
-      } else {
-        // Experiment Arm 2: Show Pin to Taskbar prompt first, then PDF.
-        default_browser::PinInfoBarController::MaybeShowInfoBarForBrowser(
-            browser->GetWeakPtr(), std::move(pdf_callback),
-            /*another_infobar_shown=*/false);
-      }
-    } else {
-      // Default browser prompt with either pinning if enabled or fallback to
-      // pdf if enabled.
-      base::OnceCallback<void(bool)> callback = base::DoNothing();
-      if (base::FeatureList::IsEnabled(features::kPdfInfoBar)) {
-        callback = base::BindOnce(
-            &pdf::infobar::PdfInfoBarController::MaybeShowInfoBarAtStartup,
-            browser->GetWeakPtr());
-      }
-      callback = base::BindOnce(
-          &default_browser::PinInfoBarController::MaybeShowInfoBarForBrowser,
-          browser->GetWeakPtr(), std::move(callback));
-      ShowDefaultBrowserPrompt(profile, std::move(callback));
-    }
-#else
-    // Purely default browser path since it's non mac/windows.
+    // Avora: only the default browser prompt.  Upstream chains a "Keep it in
+    // your Dock" infobar and a "default PDF viewer" infobar after it (or puts
+    // the Dock one first, in one arm of kSeparateDefaultAndPinPrompt), so a
+    // new window could open under a run of nags, one after another.
     ShowDefaultBrowserPrompt(profile, base::DoNothing());
-#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
   }
 #endif  // !BUILDFLAG(IS_CHROMEOS) && !BUILDFLAG(IS_ANDROID)
 }

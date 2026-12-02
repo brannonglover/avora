@@ -5,6 +5,13 @@ target_cpu = "arm64"
 blink_symbol_level = 0
 dcheck_always_on = false
 
+# Leave out Chromium's field trial testing config.  Non-official builds
+# otherwise switch on every experiment in
+# testing/variations/fieldtrial_testing_config.json, so people running Avora
+# got unshipped Chromium UI: the "Continue where you left off" bar and, on
+# macOS 26, the Liquid Glass frame.  Official Chrome builds leave it out too.
+disable_fieldtrial_testing_config = true
+
 # Enable H.264/AAC/MP3 decoding.  Without these, sites that serve
 # proprietary-codec media (Instagram reels, Twitter/X video, many news
 # players) fail with "trouble playing this video".
