@@ -239,10 +239,15 @@ codesign --verify --deep --strict "$STAGED_APP"
 # .VolumeIcon.icns and carries the custom-icon flag. hdiutil drops that flag when
 # copying the source folder, so it's set on a writable image, then compressed.
 #
-# The window it opens in (size, icon size, positions) is the .DS_Store that
-# scripts/dmg-layout.sh generates.
+# The icon is a drive with Avora's icon on it, drawn by scripts/dmg/volume-icon.swift
+# from this Mac's own removable-drive icon. The window it opens in (size, icon
+# size, positions) is the .DS_Store that scripts/dmg-layout.sh generates.
+echo "Drawing the volume icon"
+swift "$SITE_DIR/scripts/dmg/volume-icon.swift" \
+  /System/Library/Extensions/IOStorageFamily.kext/Contents/Resources/Removable.icns \
+  "$REPO_DIR/branding/avora_icon_1024.png" "$STAGE/root/.VolumeIcon.icns"
+
 echo "Compressing"
-cp "$STAGED_APP/Contents/Resources/app.icns" "$STAGE/root/.VolumeIcon.icns"
 cp "$SITE_DIR/scripts/dmg/DS_Store" "$STAGE/root/.DS_Store"
 hdiutil create -quiet -volname "Avora" -srcfolder "$STAGE/root" \
   -fs APFS -format UDRW -ov "$STAGE/writable.dmg"
