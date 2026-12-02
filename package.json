@@ -1,6 +1,6 @@
 {
   "name": "avora",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "private": true,
   "description": "Avora: the Chromium-based desktop browser, its website, and the mobile app.",
   "scripts": {
