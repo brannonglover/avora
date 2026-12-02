@@ -1144,7 +1144,7 @@ END_METADATA
 AccountButton::AccountButton(Profile* profile,
                              BrowserWindowInterface* browser,
                              WindowSpaceState* window_space_state)
-    : views::Button(base::BindRepeating(&AccountButton::ShowMenu,
+    : views::Button(base::BindRepeating(&AccountButton::OnPressed,
                                         base::Unretained(this))),
       profile_(profile),
       browser_(browser),
@@ -1236,10 +1236,31 @@ void AccountButton::UpdateTooltipAndName() {
   GetViewAccessibility().SetName(u"Account and settings");
 }
 
+bool AccountButton::OnMousePressed(const ui::MouseEvent& event) {
+  // Still set while the menu is closing: the weak pointer lives until the
+  // widget is destroyed, after this press.
+  menu_open_at_press_ = !!menu_widget_;
+  return views::Button::OnMousePressed(event);
+}
+
+void AccountButton::OnPressed(const ui::Event& event) {
+  // A second click on the avatar dismisses the menu it opened, whether the
+  // press already closed it (macOS closes a bubble on any press outside it)
+  // or it is still up.
+  const bool was_open =
+      event.IsMouseEvent() ? std::exchange(menu_open_at_press_, false)
+                           : menu_widget_ && !menu_widget_->IsClosed();
+  if (was_open) {
+    if (menu_widget_) {
+      menu_widget_->Close();
+    }
+    return;
+  }
+  ShowMenu();
+}
+
 void AccountButton::ShowMenu() {
-  // A second click on the avatar dismisses the menu it opened.
-  if (menu_widget_) {
-    menu_widget_->Close();
+  if (menu_widget_ && !menu_widget_->IsClosed()) {
     return;
   }
 

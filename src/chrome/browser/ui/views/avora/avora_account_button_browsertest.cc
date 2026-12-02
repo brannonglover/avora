@@ -413,4 +413,30 @@ IN_PROC_BROWSER_TEST_F(AvoraAccountButtonBrowserTest, SecondClickClosesMenu) {
   ASSERT_TRUE(base::test::RunUntil([&] { return !weak_menu; }));
 }
 
+// The same, as a real click on macOS goes: the press outside the menu closes
+// it before the press reaches the avatar (ui::BubbleCloser), and the menu is
+// gone by the time the button is released.  The release must not open it
+// again.
+IN_PROC_BROWSER_TEST_F(AvoraAccountButtonBrowserTest,
+                       ClickThatClosesTheMenuDoesNotReopenIt) {
+  views::Widget* menu = OpenMenu();
+  ASSERT_TRUE(menu);
+  const base::WeakPtr<views::Widget> weak_menu = menu->GetWeakPtr();
+  AccountButton* button = account_button();
+  const gfx::Point center = button->GetLocalBounds().CenterPoint();
+
+  menu->CloseWithReason(views::Widget::ClosedReason::kLostFocus);
+  button->OnMousePressed(ui::MouseEvent(
+      ui::EventType::kMousePressed, center, center, ui::EventTimeForNow(),
+      ui::EF_LEFT_MOUSE_BUTTON, ui::EF_LEFT_MOUSE_BUTTON));
+  ASSERT_TRUE(base::test::RunUntil([&] { return !weak_menu; }));
+  button->OnMouseReleased(ui::MouseEvent(
+      ui::EventType::kMouseReleased, center, center, ui::EventTimeForNow(),
+      ui::EF_LEFT_MOUSE_BUTTON, ui::EF_LEFT_MOUSE_BUTTON));
+  EXPECT_FALSE(button->menu_widget_for_testing());
+
+  // The next click opens it as usual.
+  EXPECT_TRUE(OpenMenu());
+}
+
 }  // namespace avora

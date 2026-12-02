@@ -53,6 +53,7 @@ class AccountButton : public views::Button,
 
   // views::Button:
   void PaintButtonContents(gfx::Canvas* canvas) override;
+  bool OnMousePressed(const ui::MouseEvent& event) override;
 
   // sync::TabSyncService::Observer:
   void OnTabSyncStatusChanged() override;
@@ -68,6 +69,7 @@ class AccountButton : public views::Button,
   std::u16string InitialsForTesting() const;
 
  private:
+  void OnPressed(const ui::Event& event);
   void ShowMenu();
 
   // Rebuilds what the avatar shows once the OS account has been read.
@@ -95,6 +97,10 @@ class AccountButton : public views::Button,
   base::CallbackListSubscription local_user_subscription_;
 
   base::WeakPtr<views::Widget> menu_widget_;
+  // Whether the menu was up when the current mouse press began.  On macOS a
+  // press outside a bubble closes it before the press reaches the avatar, so
+  // by release the menu is gone and the click would open it again.
+  bool menu_open_at_press_ = false;
 };
 
 }  // namespace avora
