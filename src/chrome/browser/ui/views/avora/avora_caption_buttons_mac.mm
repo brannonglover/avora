@@ -28,4 +28,13 @@ void SetCaptionButtonsHidden(gfx::NativeWindow window, bool hidden) {
   }
 }
 
+void SetTitlebarTransparent(gfx::NativeWindow window) {
+  NSWindow* const ns_window = window.GetNativeNSWindow();
+  if (!ns_window) {
+    return;
+  }
+  ns_window.titlebarAppearsTransparent = YES;
+  ns_window.titleVisibility = NSWindowTitleHidden;
+}
+
 }  // namespace avora

@@ -53,16 +53,21 @@ class AvoraImportDialogView : public views::View,
   // the user clicks "View Imported".
   using RevealCallback = base::OnceCallback<void(const std::string&)>;
 
+  // `pre_select_browser` (a browser id such as "chrome") selects that
+  // browser's first importable profile, for when the user already picked a
+  // browser in the first-run offer.  `pre_select_source_id` wins over it.
   static void Show(BrowserWindowInterface* browser,
                    WindowSpaceState* window_space_state,
                    RevealCallback on_reveal = RevealCallback(),
-                   const std::string& pre_select_source_id = std::string());
+                   const std::string& pre_select_source_id = std::string(),
+                   const std::string& pre_select_browser = std::string());
 
   AvoraImportDialogView(std::unique_ptr<views::DialogDelegate> delegate,
                         BrowserWindowInterface* browser,
                         WindowSpaceState* window_space_state,
                         RevealCallback on_reveal,
-                        const std::string& pre_select_source_id);
+                        const std::string& pre_select_source_id,
+                        const std::string& pre_select_browser);
   AvoraImportDialogView(const AvoraImportDialogView&) = delete;
   AvoraImportDialogView& operator=(const AvoraImportDialogView&) = delete;
   ~AvoraImportDialogView() override;
@@ -76,10 +81,15 @@ class AvoraImportDialogView : public views::View,
   void FileSelectionCanceled() override;
 
  private:
-  // Identity of a selectable profile: browser index + profile index.
+  // Identity of a selectable row: browser index + profile index.
+  // `safari_export` marks the "Exported bookmarks file" row offered when
+  // Safari's own data is blocked; importing it opens a file picker.
   struct ProfileSelection {
     size_t browser_index = 0;
     size_t profile_index = 0;
+    bool safari_export = false;
+
+    bool operator==(const ProfileSelection&) const = default;
   };
 
   enum class State {
@@ -99,20 +109,41 @@ class AvoraImportDialogView : public views::View,
   // contents have been rebuilt.
   void ResizeToPreferredSize();
 
+  // Avora's own title at the top of every state; see the constructor for why
+  // the window does not draw one.
+  void AddHeader();
+
   void BuildSelectionUI();
   void BuildErrorUI(const std::u16string& message);
   void BuildResultUI(const ImportResult& result,
                      const std::string& browser_name,
                      const std::string& profile_name,
                      const std::string& space_name);
+  void BuildArcResultUI(const ArcImportResult& result);
   void BuildSafariExportFallbackUI();
   void BuildMissingSourceUI(const std::string& browser,
                             const std::string& profile_name);
   void OnImportClicked();
+  void OpenSafariExportPicker();
   void OnSafariExportFileSelected(const base::FilePath& path);
   void OnProfileSelected(ProfileSelection sel);
   void UpdateImportButtonLabel();
   bool IsReimport() const;
+
+  // True when the selection is Arc's Spaces and pinned tabs, which create
+  // their own Spaces and so have no destination Space.
+  bool SelectionIsArcSpaces() const;
+
+  // Swaps the destination Space picker for the Arc note (or back) to match
+  // the selection, and relabels the import button.
+  void UpdateDestinationForSelection();
+
+  // Text for the import button, naming what pressing it will bring in.
+  std::u16string AcceptButtonLabel() const;
+
+  // Scrolls the profile list so the selected row is visible.  Called once the
+  // dialog is shown, since rows have no bounds before the first layout.
+  void ScrollSelectionIntoView();
 
   // The DialogDelegate hosting this view.  Widget only holds a WeakPtr to
   // its delegate and never deletes it, and neither DeleteDelegate() nor the
@@ -140,6 +171,14 @@ class AvoraImportDialogView : public views::View,
   // Space combobox.
   raw_ptr<views::Combobox> space_combobox_ = nullptr;
 
+  // The "Add to Space" label + combobox, and the note shown in its place
+  // when Arc's Spaces are selected.
+  raw_ptr<views::View> space_picker_ = nullptr;
+  raw_ptr<views::View> arc_spaces_note_ = nullptr;
+
+  // Number of Spaces in Arc's sidebar, for the Arc row and button.
+  int arc_spaces_count_ = 0;
+
   // Profile selection row views (for highlighting the selected one).
   // Each entry maps to a ProfileSelection stored alongside.
   struct ProfileRowEntry {
@@ -157,6 +196,9 @@ class AvoraImportDialogView : public views::View,
   // If non-empty, the dialog pre-selects the profile/Space matching
   // this persisted source ID (for "Update Import" from source headers).
   std::string pre_select_source_id_;
+
+  // If non-empty, the browser id whose first profile is pre-selected.
+  std::string pre_select_browser_;
 
   // File picker for Safari export import.
   scoped_refptr<ui::SelectFileDialog> select_file_dialog_;

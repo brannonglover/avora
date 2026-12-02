@@ -23,7 +23,10 @@
 #include "components/prefs/pref_service.h"
 #include "ui/base/base_window.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "cc/paint/paint_flags.h"
+#include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/color_utils.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
@@ -75,6 +78,12 @@ constexpr int kListRadius = 12;
 constexpr int kListVInset = 5;
 constexpr int kRowHeight = 34;
 constexpr int kRowHInset = 12;
+// Rows sit inside the list with this much inset, so a selected row's
+// highlight reads as a pill within the list rather than a stripe across it.
+constexpr int kRowOuterInset = 4;
+constexpr int kRowRadius = 8;
+constexpr int kRadioDiameter = 14;
+constexpr int kRadioDotDiameter = 6;
 constexpr int kRowGap = 10;
 constexpr int kBadgeSize = 20;
 constexpr int kBadgeRadius = 6;
@@ -234,21 +243,28 @@ END_METADATA
 
 // ── Source row ──────────────────────────────────────────────────────────────
 
-// One detected browser: badge, name, the profiles found inside it, and the
-// total bookmark count.  Rolling the profiles into their browser keeps the
-// list to one line per browser -- a Firefox with four profiles no longer
-// pushes the buttons off the bottom of the card.
-class SourceRow : public views::View {
-  METADATA_HEADER(SourceRow, views::View)
+// One detected browser: radio mark, badge, name, the profiles found inside it,
+// and the total bookmark count.  Rolling the profiles into their browser keeps
+// the list to one line per browser -- a Firefox with four profiles no longer
+// pushes the buttons off the bottom of the card.  Exactly one row is selected:
+// the offer imports from one browser at a time, and a list without a radio
+// mark read as "everything below is about to be imported".
+class SourceRow : public views::Button {
+  METADATA_HEADER(SourceRow, views::Button)
 
  public:
   SourceRow(const std::string& browser_id,
             const std::u16string& display_name,
             const std::u16string& profiles,
-            int count) {
+            int count,
+            bool selected,
+            PressedCallback callback)
+      : views::Button(std::move(callback)), selected_(selected) {
     auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kHorizontal,
-        gfx::Insets::VH(0, kRowHInset), kRowGap));
+        gfx::Insets::TLBR(0, kRowHInset + kRadioDiameter + kRowGap, 0,
+                          kRowHInset),
+        kRowGap));
     layout->set_cross_axis_alignment(
         views::BoxLayout::CrossAxisAlignment::kCenter);
 
@@ -276,8 +292,63 @@ class SourceRow : public views::View {
     count_label->SetEnabledColor(kCountColor);
     count_label->SetHorizontalAlignment(gfx::ALIGN_RIGHT);
 
-    SetPreferredSize(gfx::Size(kDialogWidth - 2 * kPadding, kRowHeight));
+    SetPreferredSize(gfx::Size(kDialogWidth - 2 * kPadding - 2 * kRowOuterInset,
+                               kRowHeight));
+    SetAnimateOnStateChange(true);
+    GetViewAccessibility().SetRole(ax::mojom::Role::kRadioButton);
+    GetViewAccessibility().SetName(display_name + u", " +
+                                   base::NumberToString16(count) +
+                                   u" bookmarks");
+    UpdateCheckedState();
   }
+
+  void SetSelected(bool selected) {
+    if (selected_ == selected) {
+      return;
+    }
+    selected_ = selected;
+    UpdateCheckedState();
+    SchedulePaint();
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const gfx::Rect bounds = GetLocalBounds();
+    if (selected_) {
+      FillRoundRect(canvas, bounds, SkColorSetA(kAccent, 0x24), kRowRadius);
+    } else {
+      const double hover = hover_animation().GetCurrentValue();
+      if (hover > 0) {
+        FillRoundRect(canvas, bounds,
+                      SkColorSetA(kWhite, base::ClampRound<U8CPU>(0x10 * hover)),
+                      kRowRadius);
+      }
+    }
+
+    const gfx::PointF center(kRowHInset + kRadioDiameter / 2.0f,
+                             height() / 2.0f);
+    cc::PaintFlags ring;
+    ring.setAntiAlias(true);
+    ring.setStyle(cc::PaintFlags::kStroke_Style);
+    ring.setStrokeWidth(1.5f);
+    ring.setColor(selected_ ? kAccent : SkColorSetA(kTitleColor, 0x66));
+    canvas->DrawCircle(center, kRadioDiameter / 2.0f - 0.75f, ring);
+    if (selected_) {
+      cc::PaintFlags dot;
+      dot.setAntiAlias(true);
+      dot.setStyle(cc::PaintFlags::kFill_Style);
+      dot.setColor(kAccent);
+      canvas->DrawCircle(center, kRadioDotDiameter / 2.0f, dot);
+    }
+  }
+
+ private:
+  void UpdateCheckedState() {
+    GetViewAccessibility().SetCheckedState(
+        selected_ ? ax::mojom::CheckedState::kTrue
+                  : ax::mojom::CheckedState::kFalse);
+  }
+
+  bool selected_ = false;
 };
 
 BEGIN_METADATA(SourceRow)
@@ -293,16 +364,21 @@ class PillButton : public views::Button {
 
   PillButton(const std::u16string& text, Style style, PressedCallback callback)
       : views::Button(std::move(callback)),
-        text_(text),
         style_(style),
         font_(OfferFont(13, style == Style::kAccent
                                 ? gfx::Font::Weight::SEMIBOLD
                                 : gfx::Font::Weight::MEDIUM)) {
     SetAnimateOnStateChange(true);
+    SetFocusBehavior(views::View::FocusBehavior::ALWAYS);
+    SetText(text);
+  }
+
+  void SetText(const std::u16string& text) {
+    text_ = text;
     SetPreferredSize(gfx::Size(
         gfx::GetStringWidth(text_, font_) + 2 * kButtonHInset, kButtonHeight));
-    SetFocusBehavior(views::View::FocusBehavior::ALWAYS);
     GetViewAccessibility().SetName(text_);
+    SchedulePaint();
   }
 
   void PaintButtonContents(gfx::Canvas* canvas) override {
@@ -356,7 +432,7 @@ class PillButton : public views::Button {
   }
 
  private:
-  const std::u16string text_;
+  std::u16string text_;
   const Style style_;
   const gfx::FontList font_;
 };
@@ -514,9 +590,10 @@ AvoraImportOfferView::AvoraImportOfferView(
       std::make_unique<RoundedFill>(kListBg, kListBorder, kListRadius));
   list->SetLayoutManager(std::make_unique<views::BoxLayout>(
       views::BoxLayout::Orientation::kVertical,
-      gfx::Insets::VH(kListVInset, 0), 0));
+      gfx::Insets::VH(kListVInset, kRowOuterInset), 0));
 
-  for (const auto& browser_data : browsers_) {
+  for (size_t bi = 0; bi < browsers_.size(); ++bi) {
+    const auto& browser_data = browsers_[bi];
     int count = 0;
     std::u16string profiles;
     for (const auto& p : browser_data.profiles) {
@@ -533,19 +610,31 @@ AvoraImportOfferView::AvoraImportOfferView(
       continue;
     }
 
-    list->AddChildView(std::make_unique<SourceRow>(
-        browser_data.browser,
-        AvoraImportDialogView::BrowserDisplayName(browser_data.browser),
-        profiles, count));
+    // The first browser found starts selected, so the primary button always
+    // names a browser.
+    if (!selected_browser_) {
+      selected_browser_ = bi;
+    }
+    source_rows_.push_back({list->AddChildView(std::make_unique<SourceRow>(
+                                browser_data.browser,
+                                AvoraImportDialogView::BrowserDisplayName(
+                                    browser_data.browser),
+                                profiles, count, *selected_browser_ == bi,
+                                base::BindRepeating(
+                                    &AvoraImportOfferView::OnSourceSelected,
+                                    base::Unretained(this), bi))),
+                            bi});
   }
 
   AddChildView(std::make_unique<views::View>())
       ->SetPreferredSize(gfx::Size(content_width, 14));
 
-  // ── Where the bookmarks land ─────────────────────────────────────────────
+  // ── What happens next ────────────────────────────────────────────────────
+  // Says outright that continuing leads to a choice, not an import, and that
+  // the other browsers are still there afterwards.
   auto* explanation = AddChildView(std::make_unique<views::Label>(
-      u"Your bookmarks stay organized in Imported. Drag the ones you use "
-      u"most to Favorites.",
+      u"Next, choose which profile to bring over and the Space it goes "
+      u"into. You can import from the other browsers later.",
       views::Label::CustomFont{OfferFont(12, gfx::Font::Weight::NORMAL)}));
   explanation->SetEnabledColor(kDetailColor);
   explanation->SetHorizontalAlignment(gfx::ALIGN_LEFT);
@@ -569,8 +658,8 @@ AvoraImportOfferView::AvoraImportOfferView(
       base::BindRepeating(&AvoraImportOfferView::OnDismissPressed,
                           base::Unretained(this))));
 
-  footer->AddChildView(std::make_unique<PillButton>(
-      u"Import bookmarks", PillButton::Style::kAccent,
+  continue_button_ = footer->AddChildView(std::make_unique<PillButton>(
+      ContinueButtonText(), PillButton::Style::kAccent,
       base::BindRepeating(&AvoraImportOfferView::OnImportPressed,
                           base::Unretained(this))));
 }
@@ -593,10 +682,36 @@ std::u16string AvoraImportOfferView::SummaryText() const {
     }
   }
 
-  return u"We found " + base::NumberToString16(bookmarks) +
-         (bookmarks == 1 ? u" bookmark in " : u" bookmarks in ") +
-         base::NumberToString16(sources) +
-         (sources == 1 ? u" browser." : u" browsers.");
+  std::u16string text =
+      u"We found " + base::NumberToString16(bookmarks) +
+      (bookmarks == 1 ? u" bookmark in " : u" bookmarks in ") +
+      base::NumberToString16(sources) +
+      (sources == 1 ? u" browser." : u" browsers.");
+  if (sources > 1) {
+    text += u" Pick one to start with.";
+  }
+  return text;
+}
+
+std::u16string AvoraImportOfferView::ContinueButtonText() const {
+  if (!selected_browser_ || *selected_browser_ >= browsers_.size()) {
+    return u"Continue";
+  }
+  return u"Continue with " + AvoraImportDialogView::BrowserDisplayName(
+                                 browsers_[*selected_browser_].browser);
+}
+
+void AvoraImportOfferView::OnSourceSelected(size_t browser_index) {
+  if (selected_browser_ == browser_index) {
+    return;
+  }
+  selected_browser_ = browser_index;
+  for (auto& entry : source_rows_) {
+    static_cast<SourceRow*>(entry.view.get())
+        ->SetSelected(entry.browser_index == browser_index);
+  }
+  static_cast<PillButton*>(continue_button_.get())
+      ->SetText(ContinueButtonText());
 }
 
 void AvoraImportOfferView::OnImportPressed() {
@@ -608,8 +723,15 @@ void AvoraImportOfferView::OnDismissPressed() {
 }
 
 void AvoraImportOfferView::OnAccept() {
-  // Open the full import dialog.
-  AvoraImportDialogView::Show(browser_, window_space_state_);
+  // Open the full import dialog on the browser chosen here, where the user
+  // picks the profile and destination Space.
+  std::string browser_id;
+  if (selected_browser_ && *selected_browser_ < browsers_.size()) {
+    browser_id = browsers_[*selected_browser_].browser;
+  }
+  AvoraImportDialogView::Show(browser_, window_space_state_,
+                              AvoraImportDialogView::RevealCallback(),
+                              std::string(), browser_id);
 }
 
 BEGIN_METADATA(AvoraImportOfferView)

@@ -6,26 +6,44 @@
 #include "chrome/browser/avora/avora_pinned_items.h"
 #include "chrome/browser/avora/import/arc_sidebar_parser.h"
 
+#include <algorithm>
+#include <iterator>
 #include <memory>
+#include <string_view>
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "build/build_config.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "cc/paint/paint_flags.h"
 #include "chrome/browser/avora/avora_imported_link_store.h"
 #include "chrome/browser/avora/avora_space_manager.h"
 #include "chrome/browser/avora/avora_window_space.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/base_window.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/models/combobox_model.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "ui/shell_dialogs/select_file_policy.h"
 #include "ui/shell_dialogs/selected_file_info.h"
+#include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/border.h"
+#include "ui/views/controls/button/button.h"
 #include "ui/views/controls/label.h"
+#include "ui/views/controls/scroll_view.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/layout/box_layout_view.h"
+#include "ui/views/view_utils.h"
+#include "ui/views/bubble/bubble_frame_view.h"
+#include "ui/views/window/non_client_view.h"
+
+#if BUILDFLAG(IS_MAC)
+#include "chrome/browser/ui/views/avora/avora_caption_buttons_mac.h"
+#endif
 #include "ui/views/widget/widget.h"
 
 namespace avora {
@@ -34,33 +52,52 @@ namespace {
 
 constexpr int kDialogWidth = 400;
 // Space between the dialog title and the first row of content.
-constexpr int kDialogTopInset = 14;
-constexpr int kRowHeight = 40;
+constexpr int kDialogTopInset = 22;
+// The card surface shared with the first-run offer, so the frame, the header
+// and the buttons all sit on one colour.
+constexpr SkColor kCardBg = SkColorSetRGB(0x1E, 0x22, 0x2A);
+constexpr int kRowHeight = 36;
 constexpr int kRowHPadding = 16;
 constexpr int kRowVPadding = 6;
 constexpr int kSectionSpacing = 12;
-constexpr SkColor kSelectedBg = SkColorSetARGB(0x20, 0x6E, 0xA8, 0xFF);
+// Tallest the profile list grows before it scrolls, so the destination and
+// the buttons stay on screen however many profiles were found.
+constexpr int kListMaxHeight = 360;
+// The radio mark at the start of each profile row.
+constexpr int kRadioDiameter = 14;
+constexpr int kRadioDotDiameter = 6;
+constexpr int kRadioGap = 10;
+constexpr SkColor kAccent = SkColorSetRGB(0x6E, 0xA1, 0xF7);
+constexpr SkColor kTextColor = SkColorSetRGB(0xED, 0xF2, 0xF5);
+constexpr SkColor kSelectedBg = SkColorSetARGB(0x24, 0x6E, 0xA1, 0xF7);
 constexpr SkColor kHoverBg = SkColorSetARGB(0x10, 0xFF, 0xFF, 0xFF);
+constexpr SkColor kRadioRing = SkColorSetARGB(0x66, 0xED, 0xF2, 0xF5);
 
-// A clickable profile row with name + bookmark count.
-class ProfileRow : public views::View {
-  METADATA_HEADER(ProfileRow, views::View)
+// One choice in the profile list: a radio mark, the profile name and what it
+// holds.  Only one row is ever selected, and the radio mark says so, so the
+// list reads as "pick one" rather than as a summary of everything found.
+class ProfileRow : public views::Button {
+  METADATA_HEADER(ProfileRow, views::Button)
 
  public:
   ProfileRow(const std::u16string& name,
              const std::u16string& detail,
              bool selected,
-             base::RepeatingClosure on_click)
-      : selected_(selected), on_click_(std::move(on_click)) {
+             PressedCallback callback)
+      : views::Button(std::move(callback)), selected_(selected) {
     auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kHorizontal,
-        gfx::Insets::VH(kRowVPadding, kRowHPadding + 16), 8));
+        gfx::Insets::TLBR(kRowVPadding,
+                          kRowHPadding + kRadioDiameter + kRadioGap,
+                          kRowVPadding, kRowHPadding),
+        8));
     layout->set_cross_axis_alignment(
         views::BoxLayout::CrossAxisAlignment::kCenter);
 
     auto* name_label = AddChildView(std::make_unique<views::Label>(name));
     name_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    name_label->SetEnabledColor(SkColorSetRGB(0xED, 0xF2, 0xF5));
+    name_label->SetEnabledColor(kTextColor);
+    name_label->SetElideBehavior(gfx::ELIDE_TAIL);
     layout->SetFlexForView(name_label, 1);
 
     auto* detail_label =
@@ -69,44 +106,71 @@ class ProfileRow : public views::View {
     detail_label->SetEnabledColor(SkColorSetARGB(0x99, 0xED, 0xF2, 0xF5));
 
     SetPreferredSize(gfx::Size(kDialogWidth, kRowHeight));
+    GetViewAccessibility().SetRole(ax::mojom::Role::kRadioButton);
+    GetViewAccessibility().SetName(name + u", " + detail);
+    UpdateCheckedState();
   }
 
   void SetSelected(bool selected) {
     if (selected_ == selected) return;
     selected_ = selected;
+    UpdateCheckedState();
     SchedulePaint();
   }
 
-  void OnPaintBackground(gfx::Canvas* canvas) override {
+  void PaintButtonContents(gfx::Canvas* canvas) override {
     if (selected_) {
       canvas->FillRect(GetLocalBounds(), kSelectedBg);
-    } else if (hovered_) {
+    } else if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
       canvas->FillRect(GetLocalBounds(), kHoverBg);
     }
-  }
 
-  bool OnMousePressed(const ui::MouseEvent& event) override {
-    if (event.IsOnlyLeftMouseButton() && on_click_) {
-      on_click_.Run();
+    const gfx::PointF center(kRowHPadding + kRadioDiameter / 2.0f,
+                             height() / 2.0f);
+    cc::PaintFlags ring;
+    ring.setAntiAlias(true);
+    ring.setStyle(cc::PaintFlags::kStroke_Style);
+    ring.setStrokeWidth(1.5f);
+    ring.setColor(selected_ ? kAccent : kRadioRing);
+    canvas->DrawCircle(center, kRadioDiameter / 2.0f - 0.75f, ring);
+    if (selected_) {
+      cc::PaintFlags dot;
+      dot.setAntiAlias(true);
+      dot.setStyle(cc::PaintFlags::kFill_Style);
+      dot.setColor(kAccent);
+      canvas->DrawCircle(center, kRadioDotDiameter / 2.0f, dot);
     }
-    return true;
-  }
-
-  void OnMouseEntered(const ui::MouseEvent& event) override {
-    hovered_ = true;
-    SchedulePaint();
-  }
-
-  void OnMouseExited(const ui::MouseEvent& event) override {
-    hovered_ = false;
-    SchedulePaint();
   }
 
  private:
+  void UpdateCheckedState() {
+    GetViewAccessibility().SetCheckedState(
+        selected_ ? ax::mojom::CheckedState::kTrue
+                  : ax::mojom::CheckedState::kFalse);
+  }
+
   bool selected_ = false;
-  bool hovered_ = false;
-  base::RepeatingClosure on_click_;
 };
+
+// A secondary line of dialog text: left-aligned, wrapping, dimmed by `alpha`.
+std::unique_ptr<views::Label> MakeNote(const std::u16string& text,
+                                       SkAlpha alpha,
+                                       const gfx::Insets& insets) {
+  auto label = std::make_unique<views::Label>(text);
+  label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+  label->SetEnabledColor(SkColorSetA(kTextColor, alpha));
+  label->SetMultiLine(true);
+  label->SetMaximumWidth(kDialogWidth - insets.width());
+  label->SetBorder(views::CreateEmptyBorder(insets));
+  return label;
+}
+
+std::u16string Plural(int count,
+                      std::u16string_view one,
+                      std::u16string_view many) {
+  return base::NumberToString16(count) + u" " +
+         std::u16string(count == 1 ? one : many);
+}
 
 BEGIN_METADATA(ProfileRow)
 END_METADATA
@@ -141,7 +205,7 @@ std::u16string AvoraImportDialogView::BrowserDisplayName(
   if (browser == "firefox") return u"Firefox";
   if (browser == "safari") return u"Safari";
   if (browser == "arc") return u"Arc";
-  if (browser == kArcSpacesBrowserId) return u"Arc — Spaces and Pinned Tabs";
+  if (browser == kArcSpacesBrowserId) return u"Arc";
   return base::UTF8ToUTF16(browser);
 }
 
@@ -149,16 +213,30 @@ std::u16string AvoraImportDialogView::BrowserDisplayName(
 void AvoraImportDialogView::Show(BrowserWindowInterface* browser,
                                  WindowSpaceState* window_space_state,
                                  RevealCallback on_reveal,
-                                 const std::string& pre_select_source_id) {
+                                 const std::string& pre_select_source_id,
+                                 const std::string& pre_select_browser) {
   auto delegate = std::make_unique<views::DialogDelegate>();
   views::DialogDelegate* delegate_ptr = delegate.get();
-  delegate_ptr->SetContentsView(std::make_unique<AvoraImportDialogView>(
-      std::move(delegate), browser, window_space_state, std::move(on_reveal),
-      pre_select_source_id));
-  views::DialogDelegate::CreateDialogWidget(
+  auto* contents =
+      delegate_ptr->SetContentsView(std::make_unique<AvoraImportDialogView>(
+          std::move(delegate), browser, window_space_state,
+          std::move(on_reveal), pre_select_source_id, pre_select_browser));
+  views::Widget* widget = views::DialogDelegate::CreateDialogWidget(
       delegate_ptr, browser->GetWindow()->GetNativeWindow(),
-      gfx::NativeView())
-      ->Show();
+      gfx::NativeView());
+  // Avora: paint the frame in the card colour so no strip of Chromium grey
+  // shows between the header, the contents and the buttons.
+  if (auto* frame = views::AsViewClass<views::BubbleFrameView>(
+          widget->non_client_view()->frame_view())) {
+    frame->SetBackgroundColor(kCardBg);
+  }
+#if BUILDFLAG(IS_MAC)
+  // The window-modal NSWindow carries a native title bar; without this it
+  // paints a lighter strip across the header.
+  SetTitlebarTransparent(widget->GetNativeWindow());
+#endif
+  widget->Show();
+  contents->ScrollSelectionIntoView();
 }
 
 AvoraImportDialogView::AvoraImportDialogView(
@@ -166,13 +244,24 @@ AvoraImportDialogView::AvoraImportDialogView(
     BrowserWindowInterface* browser,
     WindowSpaceState* window_space_state,
     RevealCallback on_reveal,
-    const std::string& pre_select_source_id)
+    const std::string& pre_select_source_id,
+    const std::string& pre_select_browser)
     : delegate_(std::move(delegate)),
       browser_(browser),
       window_space_state_(window_space_state),
       on_reveal_(std::move(on_reveal)),
-      pre_select_source_id_(pre_select_source_id) {
-  delegate_->SetTitle(u"Import Browser Data");
+      pre_select_source_id_(pre_select_source_id),
+      pre_select_browser_(pre_select_browser) {
+  // The title stays set for the window and for screen readers, but neither
+  // macOS nor the frame draws it: a shown title puts a native title bar
+  // across the top of the window, over the frame's own copy of the title.
+  // AddHeader() draws Avora's header instead, as the first-run offer does.
+  delegate_->SetTitle(u"Import from Another Browser");
+  delegate_->SetShowTitle(false);
+  delegate_->SetShowCloseButton(false);
+  // With no title the frame still reserves its title margin above the
+  // contents; zeroing it hands the top of the window to AddHeader().
+  delegate_->set_title_margins(gfx::Insets());
   delegate_->SetModalType(ui::mojom::ModalType::kWindow);
   delegate_->SetButtons(static_cast<int>(ui::mojom::DialogButton::kNone));
 
@@ -206,12 +295,19 @@ AvoraImportDialogView::AvoraImportDialogView(
       arc_browser.browser = kArcSpacesBrowserId;
       DetectedProfile all_spaces;
       all_spaces.directory_name = "all";
-      all_spaces.display_name = base::StringPrintf(
-          "%d Spaces, %d pinned tabs", arc->stats.spaces_imported,
-          arc->stats.tabs_imported);
+      all_spaces.display_name = "Spaces and pinned tabs";
       all_spaces.bookmark_count = arc->stats.tabs_imported;
       arc_browser.profiles.push_back(std::move(all_spaces));
-      browsers_.push_back(std::move(arc_browser));
+      arc_spaces_count_ = arc->stats.spaces_imported;
+      // Listed straight after Arc's bookmarks so both sit under one "Arc"
+      // heading; see BuildSelectionUI().
+      auto arc_bookmarks = std::find_if(
+          browsers_.begin(), browsers_.end(),
+          [](const DetectedBrowser& b) { return b.browser == "arc"; });
+      browsers_.insert(arc_bookmarks == browsers_.end()
+                           ? browsers_.end()
+                           : std::next(arc_bookmarks),
+                       std::move(arc_browser));
     }
   }
 
@@ -266,10 +362,36 @@ AvoraImportDialogView::AvoraImportDialogView(
 
 AvoraImportDialogView::~AvoraImportDialogView() = default;
 
+void AvoraImportDialogView::AddHeader() {
+  auto* title = AddChildView(std::make_unique<views::Label>(
+      u"Import from Another Browser",
+      views::Label::CustomFont{gfx::FontList({std::string("system-ui")},
+                                             gfx::Font::NORMAL, 17,
+                                             gfx::Font::Weight::SEMIBOLD)}));
+  title->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+  title->SetEnabledColor(kTextColor);
+  title->SetBorder(views::CreateEmptyBorder(
+      gfx::Insets::TLBR(0, kRowHPadding, 10, kRowHPadding)));
+}
+
 void AvoraImportDialogView::ResizeToPreferredSize() {
   InvalidateLayout();
   if (views::Widget* widget = GetWidget()) {
-    widget->SetSize(GetPreferredSize());
+    // The whole window's size -- title and buttons included -- not just this
+    // contents view's, which would leave the window too short.
+    widget->SetSize(widget->non_client_view()->GetPreferredSize());
+  }
+}
+
+void AvoraImportDialogView::ScrollSelectionIntoView() {
+  views::Widget* widget = GetWidget();
+  if (!widget) return;
+  widget->LayoutRootViewIfNecessary();
+  for (auto& entry : profile_rows_) {
+    if (entry.selection == selected_) {
+      entry.view->ScrollViewToVisible();
+      return;
+    }
   }
 }
 
@@ -286,25 +408,7 @@ bool AvoraImportDialogView::OnAccept() {
     return false;
   }
   if (state_ == State::kSafariExport) {
-    // Open a file picker for the exported .html file.
-    ui::SelectFileDialog::FileTypeInfo file_types;
-    file_types.extensions.push_back({FILE_PATH_LITERAL("html"),
-                                     FILE_PATH_LITERAL("htm")});
-    file_types.extension_description_overrides.push_back(
-        u"HTML Bookmark Files");
-    file_types.include_all_files = true;
-
-    select_file_dialog_ = ui::SelectFileDialog::Create(
-        this, nullptr);
-    select_file_dialog_->SelectFile(
-        ui::SelectFileDialog::SELECT_OPEN_FILE,
-        u"Select exported bookmark file",
-        base::FilePath(),
-        &file_types,
-        0,
-        std::string(),
-        GetWidget()->GetNativeWindow(),
-        nullptr);
+    OpenSafariExportPicker();
     return false;
   }
   // kResult or kError — closing the dialog.
@@ -315,27 +419,46 @@ bool AvoraImportDialogView::OnAccept() {
   return true;
 }
 
+void AvoraImportDialogView::OpenSafariExportPicker() {
+  // Open a file picker for the exported .html file.
+  ui::SelectFileDialog::FileTypeInfo file_types;
+  file_types.extensions.push_back({FILE_PATH_LITERAL("html"),
+                                   FILE_PATH_LITERAL("htm")});
+  file_types.extension_description_overrides.push_back(
+      u"HTML Bookmark Files");
+  file_types.include_all_files = true;
+
+  select_file_dialog_ = ui::SelectFileDialog::Create(this, nullptr);
+  select_file_dialog_->SelectFile(
+      ui::SelectFileDialog::SELECT_OPEN_FILE,
+      u"Select exported bookmark file", base::FilePath(), &file_types, 0,
+      std::string(), GetWidget()->GetNativeWindow(), nullptr);
+}
+
 void AvoraImportDialogView::BuildSelectionUI() {
   RemoveAllChildViews();
+  AddHeader();
   profile_rows_.clear();
+  space_combobox_ = nullptr;
+  space_picker_ = nullptr;
+  arc_spaces_note_ = nullptr;
 
-  // Section header with Avora model explanation.
-  auto* section_label = AddChildView(std::make_unique<views::Label>(
-      u"Select a profile to import:"));
-  section_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-  section_label->SetEnabledColor(SkColorSetARGB(0xCC, 0xED, 0xF2, 0xF5));
-  section_label->SetBorder(views::CreateEmptyBorder(
-      gfx::Insets::TLBR(12, kRowHPadding, 4, kRowHPadding)));
+  // What to do, said plainly: one profile per import.  Without this the list
+  // of every browser and profile read as a summary of what was about to be
+  // imported, all at once.
+  auto* heading = AddChildView(std::make_unique<views::Label>(
+      u"Choose one profile to import"));
+  heading->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+  heading->SetEnabledColor(kTextColor);
+  heading->SetFontList(
+      heading->font_list().DeriveWithWeight(gfx::Font::Weight::SEMIBOLD));
+  heading->SetBorder(views::CreateEmptyBorder(
+      gfx::Insets::TLBR(4, kRowHPadding, 4, kRowHPadding)));
 
-  auto* model_hint = AddChildView(std::make_unique<views::Label>(
-      u"Your bookmarks will stay organized in Imported. Drag the ones "
-      u"you use most to Favorites."));
-  model_hint->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-  model_hint->SetEnabledColor(SkColorSetARGB(0x80, 0xED, 0xF2, 0xF5));
-  model_hint->SetMultiLine(true);
-  model_hint->SetMaximumWidth(kDialogWidth - 2 * kRowHPadding);
-  model_hint->SetBorder(views::CreateEmptyBorder(
-      gfx::Insets::TLBR(0, kRowHPadding, 8, kRowHPadding)));
+  AddChildView(MakeNote(
+      u"Each import appears on its own in Imported. You can come back for "
+      u"the others any time.",
+      0x99, gfx::Insets::TLBR(0, kRowHPadding, 10, kRowHPadding)));
 
   // Pre-select: if pre_select_source_id_ is set, find the matching
   // browser/profile/Space by computing source IDs for all detected profiles.
@@ -389,11 +512,15 @@ void AvoraImportDialogView::BuildSelectionUI() {
     }
   }
 
-  // Generic open: select the first importable profile.
-  if (!found_default) {
+  // Browser picked in the first-run offer: select its largest profile, the
+  // likeliest one to be the user's main one.
+  if (!found_default && !pre_select_browser_.empty()) {
+    int best_count = 0;
     for (size_t bi = 0; bi < browsers_.size(); bi++) {
+      if (browsers_[bi].browser != pre_select_browser_) continue;
       for (size_t pi = 0; pi < browsers_[bi].profiles.size(); pi++) {
-        if (browsers_[bi].profiles[pi].bookmark_count > 0 && !found_default) {
+        if (browsers_[bi].profiles[pi].bookmark_count > best_count) {
+          best_count = browsers_[bi].profiles[pi].bookmark_count;
           selected_ = {bi, pi};
           found_default = true;
         }
@@ -401,43 +528,87 @@ void AvoraImportDialogView::BuildSelectionUI() {
     }
   }
 
+  // Generic open: select the first importable profile.
+  for (size_t bi = 0; bi < browsers_.size() && !found_default; bi++) {
+    for (size_t pi = 0; pi < browsers_[bi].profiles.size(); pi++) {
+      if (browsers_[bi].profiles[pi].bookmark_count > 0) {
+        selected_ = {bi, pi};
+        found_default = true;
+        break;
+      }
+    }
+  }
+
+  // The profile list scrolls once it outgrows kListMaxHeight, so a machine
+  // with many profiles still shows the destination and the buttons.
+  auto* scroll = AddChildView(std::make_unique<views::ScrollView>());
+  scroll->SetBackgroundColor(std::nullopt);
+  scroll->SetHorizontalScrollBarMode(
+      views::ScrollView::ScrollBarMode::kDisabled);
+  scroll->ClipHeightTo(0, kListMaxHeight);
+  auto* list = scroll->SetContents(std::make_unique<views::View>());
+  list->SetLayoutManager(std::make_unique<views::BoxLayout>(
+      views::BoxLayout::Orientation::kVertical));
+
+  auto add_row = [&](const std::u16string& name, const std::u16string& detail,
+                     ProfileSelection sel) {
+    auto* row = list->AddChildView(std::make_unique<ProfileRow>(
+        name, detail, sel == selected_,
+        base::BindRepeating(&AvoraImportDialogView::OnProfileSelected,
+                            base::Unretained(this), sel)));
+    profile_rows_.push_back({row, sel});
+  };
+
   // Build browser groups with profile rows.
+  std::string last_heading_browser;
+  bool first_group = true;
   for (size_t bi = 0; bi < browsers_.size(); bi++) {
     const auto& browser = browsers_[bi];
 
     // Check if this browser has importable or permission-denied profiles.
     bool has_importable = false;
-    bool has_permission_denied = false;
-    for (const auto& p : browser.profiles) {
+    std::optional<size_t> permission_denied_index;
+    for (size_t pi = 0; pi < browser.profiles.size(); pi++) {
+      const auto& p = browser.profiles[pi];
       if (p.bookmark_count > 0) {
         has_importable = true;
       }
-      if (p.access_status == ProfileAccessStatus::kPermissionDenied) {
-        has_permission_denied = true;
+      if (p.access_status == ProfileAccessStatus::kPermissionDenied &&
+          !permission_denied_index) {
+        permission_denied_index = pi;
       }
     }
-    if (!has_importable && !has_permission_denied) continue;
+    if (!has_importable && !permission_denied_index) continue;
 
-    // Browser heading.
-    auto* browser_label = AddChildView(std::make_unique<views::Label>(
-        BrowserDisplayName(browser.browser)));
-    browser_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    browser_label->SetEnabledColor(SkColorSetARGB(0x99, 0xED, 0xF2, 0xF5));
-    browser_label->SetBorder(views::CreateEmptyBorder(
-        gfx::Insets::TLBR(bi > 0 ? kSectionSpacing : 4, kRowHPadding,
-                           2, kRowHPadding)));
+    // Browser heading.  Arc's Spaces sit under the same "Arc" heading as
+    // Arc's bookmarks when both were found.
+    const bool is_arc_spaces = (browser.browser == kArcSpacesBrowserId);
+    const bool shares_heading = is_arc_spaces && last_heading_browser == "arc";
+    if (!shares_heading) {
+      auto* browser_label = list->AddChildView(std::make_unique<views::Label>(
+          BrowserDisplayName(browser.browser)));
+      browser_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+      browser_label->SetEnabledColor(SkColorSetARGB(0x99, 0xED, 0xF2, 0xF5));
+      browser_label->SetBorder(views::CreateEmptyBorder(
+          gfx::Insets::TLBR(first_group ? 2 : kSectionSpacing, kRowHPadding,
+                            2, kRowHPadding)));
+      first_group = false;
+    }
+    last_heading_browser = browser.browser;
 
-    // Show a permission note if any profile is blocked by TCC.
-    if (has_permission_denied && !has_importable) {
-      auto* perm_label = AddChildView(std::make_unique<views::Label>(
-          u"Avora cannot read Safari directly. Export from Safari "
-          u"(File \u2192 Export \u2192 Bookmarks) and import below."));
-      perm_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-      perm_label->SetEnabledColor(SkColorSetARGB(0x80, 0xFF, 0xAA, 0x55));
-      perm_label->SetMultiLine(true);
-      perm_label->SetMaximumWidth(kDialogWidth - 2 * kRowHPadding - 16);
-      perm_label->SetBorder(views::CreateEmptyBorder(
-          gfx::Insets::TLBR(2, kRowHPadding + 16, 4, kRowHPadding)));
+    // Safari's own data is blocked by macOS: say how to export it, and offer
+    // the exported file as a row of its own so the instructions lead
+    // somewhere.
+    if (permission_denied_index && !has_importable) {
+      list->AddChildView(MakeNote(
+          u"Avora can’t read Safari directly. In Safari, choose "
+          u"File → Export → Bookmarks, then pick the saved file "
+          u"here.",
+          0xB0,
+          gfx::Insets::TLBR(2, kRowHPadding + kRadioDiameter + kRadioGap, 4,
+                            kRowHPadding)));
+      add_row(u"Exported bookmarks file", u"Choose file…",
+              {bi, *permission_denied_index, /*safari_export=*/true});
       continue;
     }
 
@@ -445,24 +616,14 @@ void AvoraImportDialogView::BuildSelectionUI() {
       const auto& prof = browser.profiles[pi];
       if (prof.bookmark_count <= 0) continue;
 
-      ProfileSelection sel{bi, pi};
-      bool is_selected = (sel.browser_index == selected_.browser_index &&
-                          sel.profile_index == selected_.profile_index);
-
-      std::u16string name = base::UTF8ToUTF16(prof.display_name);
-      // The Arc Spaces source counts pinned tabs; every other source counts
-      // bookmarks.  Saying "bookmarks" for Arc was actively misleading, since
-      // Arc's actual bookmark store is listed separately above.
-      const bool counts_pinned_tabs = (browser.browser == kArcSpacesBrowserId);
-      std::u16string detail = base::UTF8ToUTF16(
-          base::NumberToString(prof.bookmark_count) +
-          (counts_pinned_tabs ? " pinned tabs" : " bookmarks"));
-
-      auto* row = AddChildView(std::make_unique<ProfileRow>(
-          name, detail, is_selected,
-          base::BindRepeating(&AvoraImportDialogView::OnProfileSelected,
-                              base::Unretained(this), sel)));
-      profile_rows_.push_back({row, sel});
+      // Arc's Spaces row counts Spaces and pinned tabs; every other row
+      // counts bookmarks.
+      std::u16string detail =
+          is_arc_spaces
+              ? Plural(arc_spaces_count_, u"Space", u"Spaces") + u" · " +
+                    Plural(prof.bookmark_count, u"tab", u"tabs")
+              : Plural(prof.bookmark_count, u"bookmark", u"bookmarks");
+      add_row(base::UTF8ToUTF16(prof.display_name), detail, {bi, pi});
     }
   }
 
@@ -470,9 +631,13 @@ void AvoraImportDialogView::BuildSelectionUI() {
   auto* spacer = AddChildView(std::make_unique<views::View>());
   spacer->SetPreferredSize(gfx::Size(kDialogWidth, kSectionSpacing));
 
-  // "Import into:" label.
-  auto* dest_label = AddChildView(std::make_unique<views::Label>(
-      u"Import into:"));
+  // ── Destination ──────────────────────────────────────────────────────────
+  space_picker_ = AddChildView(std::make_unique<views::View>());
+  space_picker_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+      views::BoxLayout::Orientation::kVertical));
+
+  auto* dest_label = space_picker_->AddChildView(
+      std::make_unique<views::Label>(u"Add to Space"));
   dest_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   dest_label->SetEnabledColor(SkColorSetARGB(0xCC, 0xED, 0xF2, 0xF5));
   dest_label->SetBorder(views::CreateEmptyBorder(
@@ -505,7 +670,7 @@ void AvoraImportDialogView::BuildSelectionUI() {
   auto combobox_model = std::make_unique<SpaceComboboxModel>(
       std::move(space_names));
 
-  auto* combobox_container = AddChildView(
+  auto* combobox_container = space_picker_->AddChildView(
       std::make_unique<views::BoxLayoutView>());
   combobox_container->SetOrientation(
       views::BoxLayout::Orientation::kHorizontal);
@@ -515,30 +680,40 @@ void AvoraImportDialogView::BuildSelectionUI() {
   auto combobox = std::make_unique<views::Combobox>(
       std::move(combobox_model));
   combobox->SetSelectedIndex(default_index);
+  combobox->SetAccessibleName(u"Add to Space");
   combobox->SetCallback(base::BindRepeating(
       &AvoraImportDialogView::UpdateImportButtonLabel,
       base::Unretained(this)));
   space_combobox_ = combobox_container->AddChildView(std::move(combobox));
 
+  // Shown instead of the Space picker for Arc's Spaces, which make Spaces of
+  // their own rather than landing in an existing one.
+  arc_spaces_note_ = AddChildView(MakeNote(
+      u"Each Arc Space becomes an Avora Space, with its pinned tabs and "
+      u"folders.",
+      0xCC, gfx::Insets::VH(0, kRowHPadding)));
+
   // Bottom padding.
   auto* bottom_spacer = AddChildView(std::make_unique<views::View>());
   bottom_spacer->SetPreferredSize(gfx::Size(kDialogWidth, 8));
 
-  // Buttons — label depends on whether this is a re-import.
   delegate_->SetButtons(
       static_cast<int>(ui::mojom::DialogButton::kOk) |
       static_cast<int>(ui::mojom::DialogButton::kCancel));
   delegate_->SetButtonLabel(ui::mojom::DialogButton::kCancel, u"Cancel");
 
   state_ = State::kSelection;
-  UpdateImportButtonLabel();
+  UpdateDestinationForSelection();
 }
 
 void AvoraImportDialogView::BuildErrorUI(const std::u16string& message) {
   state_ = State::kError;
   RemoveAllChildViews();
+  AddHeader();
   profile_rows_.clear();
   space_combobox_ = nullptr;
+  space_picker_ = nullptr;
+  arc_spaces_note_ = nullptr;
 
   auto* label = AddChildView(std::make_unique<views::Label>(message));
   label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
@@ -560,8 +735,11 @@ void AvoraImportDialogView::BuildResultUI(
     const std::string& space_name) {
   state_ = State::kResult;
   RemoveAllChildViews();
+  AddHeader();
   profile_rows_.clear();
   space_combobox_ = nullptr;
+  space_picker_ = nullptr;
+  arc_spaces_note_ = nullptr;
 
   std::u16string browser_display =
       BrowserDisplayName(browser_name);
@@ -627,13 +805,66 @@ void AvoraImportDialogView::BuildResultUI(
   delegate_->DialogModelChanged();
 }
 
+void AvoraImportDialogView::BuildArcResultUI(const ArcImportResult& result) {
+  state_ = State::kResult;
+  RemoveAllChildViews();
+  AddHeader();
+  profile_rows_.clear();
+  space_combobox_ = nullptr;
+  space_picker_ = nullptr;
+  arc_spaces_note_ = nullptr;
+  // Arc's import has no ImportedSource to reveal; the button just closes.
+  post_import_source_id_.clear();
+
+  // Created plus merged: a pin that landed in an existing Avora one was still
+  // imported, and counting only fresh records would tell a re-importing user
+  // nothing came across.
+  const int tabs = result.items_created + result.items_updated;
+  auto* label = AddChildView(MakeNote(
+      u"\u2713 Imported " + Plural(tabs, u"pinned tab", u"pinned tabs") +
+          u" from Arc.",
+      0xFF, gfx::Insets::VH(kRowHPadding, kRowHPadding)));
+  label->SetEnabledColor(kTextColor);
+
+  std::u16string spaces;
+  if (result.spaces_created > 0) {
+    spaces = Plural(result.spaces_created, u"new Space", u"new Spaces");
+  }
+  if (result.spaces_updated > 0) {
+    if (!spaces.empty()) spaces += u" and ";
+    spaces += Plural(result.spaces_updated, u"existing Space",
+                     u"existing Spaces") +
+              u" updated";
+  }
+  if (!spaces.empty()) {
+    AddChildView(MakeNote(
+        spaces + u". Switch between them from the Spaces bar.", 0x99,
+        gfx::Insets::TLBR(0, kRowHPadding, 4, kRowHPadding)));
+  }
+
+  if (result.stats.items_skipped > 0) {
+    AddChildView(MakeNote(
+        Plural(result.stats.items_skipped, u"unsupported item was",
+               u"unsupported items were") +
+            u" skipped.",
+        0x99, gfx::Insets::TLBR(0, kRowHPadding, kRowHPadding, kRowHPadding)));
+  }
+
+  delegate_->SetButtons(static_cast<int>(ui::mojom::DialogButton::kOk));
+  delegate_->SetButtonLabel(ui::mojom::DialogButton::kOk, u"Done");
+  delegate_->DialogModelChanged();
+}
+
 void AvoraImportDialogView::BuildMissingSourceUI(
     const std::string& browser,
     const std::string& profile_name) {
   state_ = State::kMissingSource;
   RemoveAllChildViews();
+  AddHeader();
   profile_rows_.clear();
   space_combobox_ = nullptr;
+  space_picker_ = nullptr;
+  arc_spaces_note_ = nullptr;
 
   // Build the source label: "Chrome — Work" or just "This source".
   std::u16string source_label;
@@ -690,8 +921,11 @@ void AvoraImportDialogView::BuildMissingSourceUI(
 void AvoraImportDialogView::BuildSafariExportFallbackUI() {
   state_ = State::kSafariExport;
   RemoveAllChildViews();
+  AddHeader();
   profile_rows_.clear();
   space_combobox_ = nullptr;
+  space_picker_ = nullptr;
+  arc_spaces_note_ = nullptr;
 
   auto* heading = AddChildView(std::make_unique<views::Label>(
       u"Safari bookmarks require permission"));
@@ -713,9 +947,9 @@ void AvoraImportDialogView::BuildSafariExportFallbackUI() {
   body->SetBorder(views::CreateEmptyBorder(
       gfx::Insets::TLBR(0, kRowHPadding, 12, kRowHPadding)));
 
-  // "Import into:" Space selector.
+  // Destination Space selector.
   auto* dest_label = AddChildView(std::make_unique<views::Label>(
-      u"Import into:"));
+      u"Add to Space"));
   dest_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   dest_label->SetEnabledColor(SkColorSetARGB(0xCC, 0xED, 0xF2, 0xF5));
   dest_label->SetBorder(views::CreateEmptyBorder(
@@ -769,6 +1003,10 @@ void AvoraImportDialogView::BuildSafariExportFallbackUI() {
 }
 
 void AvoraImportDialogView::OnImportClicked() {
+  if (selected_.safari_export) {
+    OpenSafariExportPicker();
+    return;
+  }
   if (selected_.browser_index >= browsers_.size()) return;
 
   const auto& browser_data = browsers_[selected_.browser_index];
@@ -794,24 +1032,7 @@ void AvoraImportDialogView::OnImportClicked() {
     if (!arc_result.success) {
       BuildErrorUI(base::UTF8ToUTF16(arc_result.error_message));
     } else {
-      // Reuse the bookmark result UI by mapping Arc's counts onto it: pinned
-      // tabs read as links, Arc folders as folders.
-      ImportResult shown;
-      shown.success = true;
-      shown.stats.links_seen = arc_result.stats.tabs_seen;
-      // Created plus merged: a pin or folder that landed in an existing
-      // Avora one was still imported, and reporting only the fresh records
-      // would tell a re-importing user nothing came across.
-      shown.stats.links_imported =
-          arc_result.items_created + arc_result.items_updated;
-      shown.stats.folders_seen = arc_result.stats.folders_seen;
-      shown.stats.folders_imported =
-          arc_result.folders_created + arc_result.folders_updated;
-      shown.stats.items_skipped = arc_result.stats.items_skipped;
-      const std::string spaces_desc = base::StringPrintf(
-          "%d created, %d updated", arc_result.spaces_created,
-          arc_result.spaces_updated);
-      BuildResultUI(shown, kArcSpacesBrowserId, "Spaces & Pins", spaces_desc);
+      BuildArcResultUI(arc_result);
     }
     ResizeToPreferredSize();
     return;
@@ -849,6 +1070,7 @@ void AvoraImportDialogView::OnImportClicked() {
 }
 
 bool AvoraImportDialogView::IsReimport() const {
+  if (selected_.safari_export || SelectionIsArcSpaces()) return false;
   if (selected_.browser_index >= browsers_.size()) return false;
   const auto& browser_data = browsers_[selected_.browser_index];
   if (selected_.profile_index >= browser_data.profiles.size()) return false;
@@ -867,31 +1089,64 @@ bool AvoraImportDialogView::IsReimport() const {
   return store.GetSourceById(source_id) != nullptr;
 }
 
+bool AvoraImportDialogView::SelectionIsArcSpaces() const {
+  return !selected_.safari_export &&
+         selected_.browser_index < browsers_.size() &&
+         browsers_[selected_.browser_index].browser == kArcSpacesBrowserId;
+}
+
+std::u16string AvoraImportDialogView::AcceptButtonLabel() const {
+  if (selected_.safari_export) {
+    return u"Choose File\u2026";
+  }
+  if (SelectionIsArcSpaces()) {
+    return u"Import " + Plural(arc_spaces_count_, u"Space", u"Spaces");
+  }
+  if (IsReimport()) {
+    return u"Update Import";
+  }
+  if (selected_.browser_index < browsers_.size()) {
+    const auto& profiles = browsers_[selected_.browser_index].profiles;
+    if (selected_.profile_index < profiles.size()) {
+      return u"Import " +
+             Plural(profiles[selected_.profile_index].bookmark_count,
+                    u"Bookmark", u"Bookmarks");
+    }
+  }
+  return u"Import";
+}
+
 void AvoraImportDialogView::UpdateImportButtonLabel() {
   if (state_ != State::kSelection) return;
-  if (IsReimport()) {
-    delegate_->SetButtonLabel(ui::mojom::DialogButton::kOk, u"Update Import");
-  } else {
-    delegate_->SetButtonLabel(ui::mojom::DialogButton::kOk, u"Import");
-  }
+  delegate_->SetButtonLabel(ui::mojom::DialogButton::kOk, AcceptButtonLabel());
   delegate_->DialogModelChanged();
 }
 
+void AvoraImportDialogView::UpdateDestinationForSelection() {
+  if (space_picker_ && arc_spaces_note_) {
+    const bool arc = SelectionIsArcSpaces();
+    space_picker_->SetVisible(!arc);
+    arc_spaces_note_->SetVisible(arc);
+    if (GetWidget()) {
+      ResizeToPreferredSize();
+    }
+  }
+  UpdateImportButtonLabel();
+}
+
 void AvoraImportDialogView::OnProfileSelected(ProfileSelection sel) {
-  if (sel.browser_index == selected_.browser_index &&
-      sel.profile_index == selected_.profile_index) {
+  if (sel == selected_) {
     return;
   }
 
   selected_ = sel;
 
   for (auto& entry : profile_rows_) {
-    bool is_sel = (entry.selection.browser_index == sel.browser_index &&
-                   entry.selection.profile_index == sel.profile_index);
-    static_cast<ProfileRow*>(entry.view.get())->SetSelected(is_sel);
+    static_cast<ProfileRow*>(entry.view.get())
+        ->SetSelected(entry.selection == sel);
   }
 
-  UpdateImportButtonLabel();
+  UpdateDestinationForSelection();
 }
 
 void AvoraImportDialogView::FileSelected(

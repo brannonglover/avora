@@ -21,6 +21,12 @@ namespace avora {
 // unhides them.
 void SetCaptionButtonsHidden(gfx::NativeWindow window, bool hidden);
 
+// Makes the window's native title bar transparent and hides its title, so the
+// window's own contents show through edge to edge.  Window-modal views dialogs
+// are created with a native title bar that otherwise paints a strip across
+// their top, over the dialog's header.
+void SetTitlebarTransparent(gfx::NativeWindow window);
+
 }  // namespace avora
 
 #endif  // CHROME_BROWSER_UI_VIEWS_AVORA_AVORA_CAPTION_BUTTONS_MAC_H_

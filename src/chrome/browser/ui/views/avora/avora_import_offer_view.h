@@ -4,6 +4,7 @@
 #define CHROME_BROWSER_UI_VIEWS_AVORA_AVORA_IMPORT_OFFER_VIEW_H_
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,8 +23,9 @@ class WindowSpaceState;
 // offers to import bookmarks.  Shown once per profile; the pref
 // avora.import_offered is set after display (accepted or dismissed).
 //
-// If the user clicks "Import bookmarks", the standard import dialog
-// is opened.  If "Not now", the dialog closes and the sidebar
+// The user picks one browser from the list and clicks "Continue with
+// <browser>", which opens the standard import dialog with that browser's
+// first profile selected.  If "Not now", the dialog closes and the sidebar
 // "Import Bookmarks…" link remains available for later use.
 //
 // This view is the contents view of a plain views::DialogDelegate rather
@@ -59,12 +61,19 @@ class AvoraImportOfferView : public views::View {
   // header states what was actually detected instead of a fixed line.
   std::u16string SummaryText() const;
 
+  // "Continue with Chrome" -- names the selected browser, so the primary
+  // button says the next step is about that one browser.
+  std::u16string ContinueButtonText() const;
+
+  // A browser row was clicked: select it and relabel the primary button.
+  void OnSourceSelected(size_t browser_index);
+
   // Avora draws its own footer buttons, so the presses are routed back through
   // the delegate rather than coming from Chromium's dialog buttons.
   void OnImportPressed();
   void OnDismissPressed();
 
-  // Runs when the user presses "Import bookmarks".  The dialog closes
+  // Runs when the user presses "Continue with <browser>".  The dialog closes
   // once this returns.
   void OnAccept();
 
@@ -81,6 +90,18 @@ class AvoraImportOfferView : public views::View {
   raw_ptr<BrowserWindowInterface> browser_;
   raw_ptr<WindowSpaceState> window_space_state_;
   std::vector<DetectedBrowser> browsers_;
+
+  // Index into `browsers_` of the selected row.
+  std::optional<size_t> selected_browser_;
+
+  struct SourceRowEntry {
+    raw_ptr<views::View> view = nullptr;
+    size_t browser_index = 0;
+  };
+  std::vector<SourceRowEntry> source_rows_;
+
+  // The primary footer button, relabelled as the selection changes.
+  raw_ptr<views::View> continue_button_ = nullptr;
 };
 
 }  // namespace avora
