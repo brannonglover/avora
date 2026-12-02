@@ -97,8 +97,12 @@ NSMenuItem* BuildAppMenu(NSApplication* nsapp,
               Item(IDS_CLEAR_BROWSING_DATA_MAC)
                   .command_id(IDC_CLEAR_BROWSING_DATA)
                   .remove_if(is_pwa),
-              Item(IDS_IMPORT_SETTINGS_MENU_MAC)
-                  .command_id(IDC_IMPORT_SETTINGS)
+              // Avora: the one importer, for every browser including Arc
+              // (AvoraImportDialogView).  Upstream's "Import Bookmarks and
+              // Settings..." is gone here as it is from the app menu and
+              // Settings: on macOS it never finds Chrome, Edge or Arc.
+              Item(IDS_AVORA_IMPORT_ARC_MAC)
+                  .command_id(IDC_AVORA_IMPORT_ARC)
                   .remove_if(is_pwa),
               Item().is_separator(),
               Item(IDS_SERVICES_MAC)
@@ -168,12 +172,6 @@ NSMenuItem* BuildFileMenu(NSApplication* nsapp,
               Item(IDS_OPEN_LOCATION_MAC)
                   .command_id(IDC_FOCUS_LOCATION)
                   .remove_if(is_pwa),
-              // Avora: one-time migration from Arc.  Lives in the File
-              // menu rather than a sidebar context menu so it is reachable
-              // without hunting for empty space to right-click.
-              Item().is_separator(),
-              Item(IDS_AVORA_IMPORT_ARC_MAC)
-                  .command_id(IDC_AVORA_IMPORT_ARC),
               Item().is_separator(),
               Item(IDS_CLOSE_WINDOW_MAC)
                   .tag(IDC_CLOSE_WINDOW)

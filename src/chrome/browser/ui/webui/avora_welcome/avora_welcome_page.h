@@ -367,9 +367,9 @@ inline constexpr char kIndexHtml[] = R"HTML(<!doctype html>
       <div class="panel glass">
         <h3><span class="emoji" aria-hidden="true">&#128230;</span> Bring your stuff</h3>
         <ul>
-          <li>Coming from Arc? <b>File &rarr; Import Spaces &amp; Pins from Arc&hellip;</b></li>
-          <li>Bookmarks from Chrome, Safari, Firefox and others: right-click the
-            pinned area of the sidebar and choose <b>Import Bookmarks&hellip;</b></li>
+          <li><b>Avora &rarr; Import from Another Browser&hellip;</b> brings over
+            bookmarks from Chrome, Safari, Firefox and others, and your Spaces
+            and pinned tabs from Arc.</li>
         </ul>
       </div>
       <div class="panel glass">

@@ -25,8 +25,9 @@ class WindowSpaceState;
 //
 // The user picks one browser from the list and clicks "Continue with
 // <browser>", which opens the standard import dialog with that browser's
-// first profile selected.  If "Not now", the dialog closes and the sidebar
-// "Import Bookmarks…" link remains available for later use.
+// first profile selected.  If "Not now", the dialog closes; Avora > Import
+// from Another Browser… and the pinned section's context menu stay available
+// for later use.
 //
 // This view is the contents view of a plain views::DialogDelegate rather
 // than a views::DialogDelegateView subclass; see the comment on

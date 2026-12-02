@@ -279,8 +279,8 @@ If you update this file, be sure also to update google_chrome_strings.grd. -->
            Menu titles go through l10n_util::FixUpWindowsStyleLabel(), which
            drops a lone "&" as a Windows mnemonic marker, so a literal "&" in
            any of these menu strings is written "&amp;&amp;". -->
-      <message name="IDS_AVORA_IMPORT_ARC_MAC" desc="File menu item to import Spaces and pinned tabs from the Arc browser.">
-        Import Spaces &amp;&amp; Pins from Arc&#8230;
+      <message name="IDS_AVORA_IMPORT_ARC_MAC" desc="Application menu item that opens the dialog for importing from another browser: bookmarks from Chrome, Edge, Firefox or Safari, and Spaces and pinned tabs from Arc.">
+        Import from Another Browser&#8230;
       </message>
 
       <!-- Avora: View-menu entry for sliding the side nav out of the way.

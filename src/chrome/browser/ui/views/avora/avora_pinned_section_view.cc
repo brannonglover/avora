@@ -24,9 +24,6 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/layout_constants.h"
-#include "chrome/browser/avora/avora_import_provenance.h"
-#include "chrome/browser/avora/import/arc_sidebar_parser.h"
-#include "chrome/browser/avora/import/avora_import_coordinator.h"
 #include "chrome/browser/ui/views/avora/avora_import_dialog_view.h"
 #include "chrome/browser/ui/views/avora/avora_link_preview_tab_marker.h"
 #include "chrome/browser/ui/views/avora/avora_lucide_icon.h"
@@ -86,8 +83,7 @@ constexpr int kContextMenuDeleteFolderId = 3;
 constexpr int kContextMenuRemoveFromFolderId = 4;
 constexpr int kContextMenuUnpinTabId = 5;
 constexpr int kContextMenuMoveToSpaceId = 6;
-constexpr int kContextMenuImportBookmarksId = 7;
-constexpr int kContextMenuImportArcId = 8;
+constexpr int kContextMenuImportId = 7;
 constexpr int kContextMenuEditUrlId = 9;
 
 // Command ids for the "Move to Space" submenu, one per destination Space.
@@ -341,26 +337,21 @@ void PaintFolderIcon(gfx::Canvas* canvas, int x, int y, int size, bool open) {
 class SectionContextMenuDelegate : public ui::SimpleMenuModel::Delegate {
  public:
   SectionContextMenuDelegate(base::OnceClosure on_add_folder,
-                             base::OnceClosure on_import,
-                             base::OnceClosure on_import_arc)
+                             base::OnceClosure on_import)
       : on_add_folder_(std::move(on_add_folder)),
-        on_import_(std::move(on_import)),
-        on_import_arc_(std::move(on_import_arc)) {}
+        on_import_(std::move(on_import)) {}
 
   void ExecuteCommand(int command_id, int event_flags) override {
     if (command_id == kContextMenuAddFolderId && on_add_folder_) {
       std::move(on_add_folder_).Run();
-    } else if (command_id == kContextMenuImportBookmarksId && on_import_) {
+    } else if (command_id == kContextMenuImportId && on_import_) {
       std::move(on_import_).Run();
-    } else if (command_id == kContextMenuImportArcId && on_import_arc_) {
-      std::move(on_import_arc_).Run();
     }
   }
 
  private:
   base::OnceClosure on_add_folder_;
   base::OnceClosure on_import_;
-  base::OnceClosure on_import_arc_;
 };
 
 // Context menu delegate for folder header actions.
@@ -1615,25 +1606,18 @@ void AvoraPinnedSectionView::ShowContextMenuForViewImpl(
   context_menu_delegate_ = std::make_unique<SectionContextMenuDelegate>(
       base::BindOnce(&AvoraPinnedSectionView::CreateFolderAndBeginRename,
                      weak_factory_.GetWeakPtr()),
-      base::BindOnce(&AvoraPinnedSectionView::OnImportBookmarksClicked,
-                     weak_factory_.GetWeakPtr()),
-      base::BindOnce(&AvoraPinnedSectionView::OnImportArcClicked,
+      base::BindOnce(&AvoraPinnedSectionView::OnImportClicked,
                      weak_factory_.GetWeakPtr()));
 
   context_menu_model_ =
       std::make_unique<ui::SimpleMenuModel>(context_menu_delegate_.get());
   context_menu_model_->AddItem(kContextMenuAddFolderId, u"New Folder");
   context_menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
-  // The imported section no longer parks a permanent "Import Bookmarks…"
-  // row under the pinned tabs, so this is where import stays reachable once
-  // the first-run offer has been dismissed.
-  context_menu_model_->AddItem(kContextMenuImportBookmarksId,
-                               u"Import Bookmarks…");
-  // Arc's Spaces and pinned tabs are a separate import from bookmarks: they
-  // become real Avora Spaces and pinned items rather than entries in the
-  // Imported staging section.
-  context_menu_model_->AddItem(kContextMenuImportArcId,
-                               u"Import Spaces & Pins from Arc…");
+  // The same importer as Avora > Import from Another Browser…: bookmarks
+  // from Chrome, Edge, Firefox or Safari, and Arc's Spaces and pinned tabs,
+  // all through AvoraImportDialogView.
+  context_menu_model_->AddItem(kContextMenuImportId,
+                               u"Import from Another Browser…");
 
   context_menu_runner_ = std::make_unique<views::MenuRunner>(
       context_menu_model_.get(), views::MenuRunner::CONTEXT_MENU);
@@ -1643,44 +1627,7 @@ void AvoraPinnedSectionView::ShowContextMenuForViewImpl(
                                   source_type);
 }
 
-void AvoraPinnedSectionView::OnImportArcClicked() {
-  if (!browser_) {
-    return;
-  }
-  Profile* profile = Profile::FromBrowserContext(browser_->GetProfile());
-  if (!profile || !profile->GetPrefs()) {
-    return;
-  }
-  PrefService* prefs = profile->GetPrefs();
-
-  // Deliberately fresh manager instances rather than this view's: the import
-  // re-scopes them per Space via SetWindowActiveSpaceId, and doing that to the
-  // view's own managers would silently move this window to whichever Space was
-  // imported last.  These are pref-backed and self-syncing, so the sidebar
-  // picks the new Spaces and pins up through the usual observers.
-  SpaceManager space_manager(prefs);
-  PinnedItemsManager pinned_items(prefs);
-  PinnedFoldersManager pinned_folders(prefs);
-  ImportProvenanceStore provenance(prefs);
-
-  const ArcImportResult result = AvoraImportCoordinator::ImportArcSidebar(
-      ArcSidebarParser::DefaultSidebarPath(), &space_manager, &pinned_items,
-      &pinned_folders, &provenance);
-
-  if (!result.success) {
-    LOG(ERROR) << "Avora: Arc import failed: " << result.error_message;
-    return;
-  }
-  LOG(INFO) << "Avora: Arc import -- spaces created "
-            << result.spaces_created << ", updated " << result.spaces_updated
-            << "; pinned items created " << result.items_created
-            << ", merged " << result.items_updated << "; folders created "
-            << result.folders_created << ", merged "
-            << result.folders_updated << "; skipped "
-            << result.stats.items_skipped;
-}
-
-void AvoraPinnedSectionView::OnImportBookmarksClicked() {
+void AvoraPinnedSectionView::OnImportClicked() {
   if (browser_) {
     AvoraImportDialogView::Show(browser_, window_space_state_);
   }

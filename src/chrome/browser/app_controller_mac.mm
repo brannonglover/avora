@@ -1695,6 +1695,7 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
         case IDC_MANAGE_EXTENSIONS:
         case IDC_HELP_PAGE_VIA_MENU:
         case IDC_AVORA_SHOW_WELCOME:
+        case IDC_AVORA_IMPORT_ARC:
         case IDC_OPTIONS:
           enable = canOpenNewBrowser && ![self keyWindowIsModal];
           break;
@@ -1912,6 +1913,12 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
       } else {
         chrome::OpenHelpWindow(profile, chrome::HelpSource::kMenu);
       }
+      break;
+    case IDC_AVORA_IMPORT_ARC:
+      // Avora > Import from Another Browser with no browser window in front:
+      // the dialog is window-modal, so it needs one.
+      chrome::ExecuteCommand(ActivateOrCreateBrowser(profile),
+                             IDC_AVORA_IMPORT_ARC);
       break;
     case IDC_AVORA_SHOW_WELCOME:
       // Help > Tips & Tricks with no browser window in front: open the tour

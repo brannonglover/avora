@@ -715,8 +715,7 @@ class AvoraPinnedSectionView : public views::View,
       base::RepeatingCallback<void(const std::string&)> on_pick);
 
   // Opens the bookmark import dialog from the section context menu.
-  void OnImportBookmarksClicked();
-  void OnImportArcClicked();
+  void OnImportClicked();
 
   // Hands a live pinned tab and the kPinned item backing it to |space_id|.
   // Never closes or navigates the page: the tab simply stops being drawn in
