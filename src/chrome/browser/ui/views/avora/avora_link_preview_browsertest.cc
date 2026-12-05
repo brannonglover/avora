@@ -274,6 +274,27 @@ IN_PROC_BROWSER_TEST_F(AvoraLinkPreviewBrowserTest, DismissRestoresHost) {
   EXPECT_EQ(nullptr, SecondaryContainerContents());
 }
 
+// Expanding the card into a tab shows the preview's page, not the host's.
+// The preview is already the active tab while the card is open, so expanding
+// does not change the active index; the page area must swap anyway.
+IN_PROC_BROWSER_TEST_F(AvoraLinkPreviewBrowserTest,
+                       ExpandShowsPreviewInPrimaryContainer) {
+  content::WebContents* const preview = OpenOverlay();
+  ASSERT_TRUE(preview);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return model()->GetActiveWebContents() == preview; }));
+
+  browser_view()->PromoteAvoraLinkPreviewToTabForTesting();
+
+  EXPECT_FALSE(IsLinkPreviewTab(preview));
+  EXPECT_EQ(preview, model()->GetActiveWebContents());
+  EXPECT_EQ(SecondaryContentsMode::kNone,
+            multi_contents_view()->secondary_contents_mode());
+  EXPECT_EQ(preview, PrimaryContainerContents());
+  EXPECT_EQ(nullptr, SecondaryContainerContents());
+  EXPECT_EQ(content::Visibility::VISIBLE, preview->GetVisibility());
+}
+
 // Switching straight from the overlay to a third tab.  This is the ordering
 // the spike got wrong: the generic contents swap must not run while the card
 // is still the active container, or the host is evicted from the primary

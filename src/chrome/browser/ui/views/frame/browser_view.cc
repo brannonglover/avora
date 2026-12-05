@@ -7465,7 +7465,25 @@ void BrowserView::PromoteAvoraLinkPreviewToTab() {
   if (index == TabStripModel::kNoTab) {
     return;
   }
-  model->ActivateTabAt(index);
+  if (model->active_index() != index) {
+    model->ActivateTabAt(index);
+  } else {
+    // The usual case.  While the card is open the preview already IS the
+    // active tab -- MountAvoraLinkPreview() activated it -- so ActivateTabAt()
+    // would be a no-op and OnActiveTabChanged() would never run.  Tearing the
+    // card down above handed the active container back to the primary one,
+    // which is still holding the host, so without the swap below the strip
+    // selects the expanded tab while the page area keeps drawing the host.
+    // Run the swap the activation would have, from what is actually on
+    // screen to the preview.
+    views::WebView* const shown = GetActiveContentsWebView();
+    content::WebContents* const displayed =
+        shown ? shown->web_contents() : nullptr;
+    if (displayed != preview) {
+      OnActiveTabChanged(displayed ? displayed : preview, preview, index,
+                         TabStripModelObserver::CHANGE_REASON_NONE);
+    }
+  }
 
   // Then scroll the row into view.  Activation on its own does not do it:
   // TabStripView only scrolls to the active tab from OnChildMoved(), which

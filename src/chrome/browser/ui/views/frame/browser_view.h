@@ -910,6 +910,10 @@ class BrowserView : public BrowserWindow,
   void HideAvoraLinkPreview();
   // True while a preview is painted over the active tab.
   bool IsAvoraLinkPreviewShowing() const;
+  // What the card's "Open in a tab" button does.
+  void PromoteAvoraLinkPreviewToTabForTesting() {
+    PromoteAvoraLinkPreviewToTab();
+  }
 
   // Avora Space switching gestures (sidebar region only).
   bool IsPointInSpaceSwitchRegion(
