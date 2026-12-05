@@ -4582,6 +4582,13 @@ views::View* BrowserView::CreateMacOverlayView() {
 void BrowserView::OnWidgetDestroying(views::Widget* widget) {
   DCHECK(widget_observation_.IsObservingSource(widget));
   widget_observation_.Reset();
+  // Registered in AddedToWidget(); drop it while the browser and its command
+  // controller are certainly still alive.
+  if (observing_avora_nav_commands_) {
+    chrome::RemoveCommandObserver(browser_, IDC_BACK, this);
+    chrome::RemoveCommandObserver(browser_, IDC_FORWARD, this);
+    observing_avora_nav_commands_ = false;
+  }
   // Destroy any remaining WebContents early on. Doing so may result in
   // calling back to one of the Views/LayoutManagers or supporting classes of
   // BrowserView. By destroying here we ensure all said classes are valid.
@@ -5543,6 +5550,19 @@ void BrowserView::AddedToWidget() {
 #endif
 
   widget_observation_.Observe(GetWidget());
+
+  // The sidebar's back/forward arrows run IDC_BACK / IDC_FORWARD, which do
+  // nothing while disabled.  Track that state so the arrows dim to match;
+  // otherwise they stay lit on a tab with no history and a click goes nowhere.
+  if (avora_sidebar_header_ && !observing_avora_nav_commands_) {
+    chrome::AddCommandObserver(browser_, IDC_BACK, this);
+    chrome::AddCommandObserver(browser_, IDC_FORWARD, this);
+    observing_avora_nav_commands_ = true;
+    avora_sidebar_header_->SetBackEnabled(
+        chrome::IsCommandEnabled(browser_, IDC_BACK));
+    avora_sidebar_header_->SetForwardEnabled(
+        chrome::IsCommandEnabled(browser_, IDC_FORWARD));
+  }
 
   auto* browser_elements =
       BrowserElements::From(browser_)->AsA<BrowserElementsViewsImpl>();
@@ -6769,6 +6789,17 @@ void BrowserView::PersistAvoraWindowSessionData() {
   session_service->AddWindowExtraData(
       session_id, avora::AvoraWindowSessionData::kActiveSpaceIdKey,
       avora_session_data_.active_space_id());
+}
+
+void BrowserView::EnabledStateChangedForCommand(int id, bool enabled) {
+  if (!avora_sidebar_header_) {
+    return;
+  }
+  if (id == IDC_BACK) {
+    avora_sidebar_header_->SetBackEnabled(enabled);
+  } else if (id == IDC_FORWARD) {
+    avora_sidebar_header_->SetForwardEnabled(enabled);
+  }
 }
 
 void BrowserView::OnWindowActiveSpaceChanged(const std::string& space_id) {

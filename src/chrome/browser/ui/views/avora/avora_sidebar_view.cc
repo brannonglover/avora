@@ -74,6 +74,8 @@ constexpr int kNavButtonCornerRadius = 8;
 constexpr int kNavButtonHoverAlpha = 0x14;
 constexpr int kNavButtonPressAlpha = 0x26;
 constexpr float kNavButtonPressShrink = 0.12f;
+// Glyph opacity for a nav arrow with nowhere to go.
+constexpr U8CPU kNavButtonDisabledAlpha = 0x59;
 constexpr base::TimeDelta kNavHoverDuration = base::Milliseconds(110);
 constexpr base::TimeDelta kNavPressInDuration = base::Milliseconds(60);
 constexpr base::TimeDelta kNavPressOutDuration = base::Milliseconds(200);
@@ -243,7 +245,12 @@ class AvoraNavButton : public views::Button {
       canvas->sk_canvas()->translate(-center, -center);
     }
     canvas->Translate(gfx::Vector2d(kNavGlyphInset, kNavGlyphInset));
-    gfx::PaintVectorIcon(canvas, *icon_, kNavIconSize, palette.text);
+    // Disabled (no history that way) reads as dimmed, so the arrow never
+    // looks pressable when pressing it would do nothing.
+    const SkColor glyph =
+        GetEnabled() ? palette.text
+                     : SkColorSetA(palette.text, kNavButtonDisabledAlpha);
+    gfx::PaintVectorIcon(canvas, *icon_, kNavIconSize, glyph);
   }
 
   void StateChanged(ButtonState old_state) override {
@@ -610,6 +617,18 @@ void AvoraSidebarView::SetURL(const std::u16string& url_text) {
   current_url_text_ = url_text;
   if (address_label_) {
     address_label_->SetText(url_text.empty() ? u"New Tab" : url_text);
+  }
+}
+
+void AvoraSidebarView::SetBackEnabled(bool enabled) {
+  if (back_button_) {
+    back_button_->SetEnabled(enabled);
+  }
+}
+
+void AvoraSidebarView::SetForwardEnabled(bool enabled) {
+  if (forward_button_) {
+    forward_button_->SetEnabled(enabled);
   }
 }
 

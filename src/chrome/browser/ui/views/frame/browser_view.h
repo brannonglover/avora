@@ -21,6 +21,7 @@
 #include "base/timer/timer.h"
 #include "build/build_config.h"
 #include "chrome/browser/avora/avora_window_session_data.h"
+#include "chrome/browser/command_observer.h"
 #include "chrome/browser/ui/extensions/extension_popup_types.h"
 #include "chrome/browser/avora/avora_window_space.h"
 #include "chrome/browser/ui/animation/browser_animation_types.h"
@@ -158,7 +159,8 @@ class BrowserView : public BrowserWindow,
                     public ImmersiveModeController::Observer,
                     public views::FocusChangeListener,
                     public BookmarkBarController::Delegate,
-                    public avora::WindowSpaceState::Observer {
+                    public avora::WindowSpaceState::Observer,
+                    public CommandObserver {
   METADATA_HEADER(BrowserView, views::ClientView)
 
  public:
@@ -931,6 +933,10 @@ class BrowserView : public BrowserWindow,
   // avora::WindowSpaceState::Observer:
   void OnWindowActiveSpaceChanged(const std::string& space_id) override;
 
+  // CommandObserver: keeps the sidebar's back/forward arrows in step with
+  // whether IDC_BACK / IDC_FORWARD will actually run.
+  void EnabledStateChangedForCommand(int id, bool enabled) override;
+
  protected:
   // BrowserWindow:
   void DeleteBrowserWindow() final;
@@ -1493,6 +1499,9 @@ class BrowserView : public BrowserWindow,
 
   // True if we have already been initialized.
   bool initialized_ = false;
+
+  // True once this view is registered for IDC_BACK / IDC_FORWARD updates.
+  bool observing_avora_nav_commands_ = false;
 
   // True if layout should be suppressed (used during teardown).
   bool suppress_layout_for_teardown_ = false;

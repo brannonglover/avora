@@ -95,6 +95,12 @@ class AvoraSidebarView : public views::View,
   // Update the URL displayed in the address chip.
   void SetURL(const std::u16string& url_text);
 
+  // Mirrors the browser's IDC_BACK / IDC_FORWARD command state onto the nav
+  // arrows.  A disabled arrow is drawn dimmed and ignores clicks and holds, so
+  // a lit arrow always means pressing it will navigate.
+  void SetBackEnabled(bool enabled);
+  void SetForwardEnabled(bool enabled);
+
   // Returns the SpaceManager created by this sidebar.  The BrowserView
   // can pass this to the AvoraSpacesBarView it owns to upgrade the bar
   // from legacy pill mode to full managed mode.
