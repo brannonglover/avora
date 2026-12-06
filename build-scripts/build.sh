@@ -33,9 +33,38 @@ gen() {
   echo "==> Running gn gen..."
   mkdir -p "$BUILD_DIR"
   cp "$SCRIPT_DIR/args.gn" "$BUILD_DIR/args.gn"
+  pin_mac_sdk
   cd "$CHROMIUM_SRC"
   gn gen "$BUILD_DIR"
   echo "==> gn gen complete."
+}
+
+# Chromium is built against one macOS SDK version, and its bundled linker only
+# reads SDKs up to roughly that version.  Left alone, gn takes the newest SDK in
+# the selected Xcode; a newer Xcode's SDK lists targets that linker doesn't know
+# (Xcode 27.2: "unknown target arm64e.x1-macos" in libSystem.tbd) and the build
+# fails at its first link.  Use the version Chromium names, from Xcode or the
+# Command Line Tools, whenever this Mac has it.
+pin_mac_sdk() {
+  local version sdk
+  version="$(sed -n 's/^ *mac_sdk_official_version = "\(.*\)"/\1/p' \
+    "$CHROMIUM_SRC/build/config/mac/mac_sdk.gni" | head -n 1)"
+  [ -n "$version" ] || return 0
+  for sdk in \
+    "$(xcode-select -p)/Platforms/MacOSX.platform/Developer/SDKs/MacOSX$version.sdk" \
+    "/Library/Developer/CommandLineTools/SDKs/MacOSX$version.sdk"; do
+    if [ -d "$sdk" ]; then
+      # gn wants the SDK inside the build directory, as it does for the link
+      # it makes to Xcode's own SDK, so point at it through a link there too.
+      local link="sdk/xcode_links/MacOSX$version.sdk"
+      mkdir -p "$BUILD_DIR/sdk/xcode_links"
+      ln -sfn "$sdk" "$BUILD_DIR/$link"
+      echo "==> Using the macOS $version SDK: $sdk"
+      printf '\nmac_sdk_path = "//out/Default/%s"\n' "$link" >> "$BUILD_DIR/args.gn"
+      return 0
+    fi
+  done
+  echo "==> No macOS $version SDK found; using the selected Xcode's newest." >&2
 }
 
 build() {
