@@ -1,5 +1,24 @@
 [
   {
+    "version": "1.9.7",
+    "chromium": "155.0.8038.0",
+    "file": "Avora-1.9.7-arm64.dmg",
+    "sizeBytes": 182292555,
+    "sha256": "47b7d35fb6dbaa9abf9b28be2af669a4dfce5090d83c54382a1c4f32270b5219",
+    "notarized": true,
+    "edSignature": "2z6aVk9frcUbwxMabDLYn0Psn+0bxyzm8jajY/Cpk2O3VbPuB1E+8I/8Yn46p8BHR8dhSMkUgsULtmZahXjkAg==",
+    "gitSha": "3d4002ac0ea9dd1383b1a5c4c1263b0fe6e55dce",
+    "title": null,
+    "bullets": [
+      "Keep Avora's name and bundle ID in the repo.",
+      "Dim the sidebar's back and forward arrows when there's nowhere to go.",
+      "Show the preview's page when a link preview is expanded into a tab."
+    ],
+    "status": "published",
+    "createdAt": "2026-12-06T18:01:17.415Z",
+    "publishedAt": "2026-12-06T18:02:12.644Z"
+  },
+  {
     "version": "1.9.6",
     "chromium": "155.0.8038.0",
     "file": "Avora-1.9.6-arm64.dmg",
