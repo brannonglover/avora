@@ -5,7 +5,7 @@ __pycache__/
 
 # Chromium source checkout (fetched via gclient/depot_tools)
 # Avora modifications live on the `avora` branch inside chromium/src.
-chromium/
+/chromium/
 
 # Legacy CEF build artifacts
 native/
