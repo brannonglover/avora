@@ -6,7 +6,7 @@ AVORA_ROOT="$(dirname "$SCRIPT_DIR")"
 CHROMIUM_SRC="$AVORA_ROOT/chromium/src"
 BUILD_DIR="$CHROMIUM_SRC/out/Default"
 
-export PATH="$PATH:/Users/bglover/depot_tools"
+export PATH="$PATH:$HOME/depot_tools"
 
 usage() {
   echo "Usage: $0 [icons|copy-sources|gen|build|full|cleanup]"

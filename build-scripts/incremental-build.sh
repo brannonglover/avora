@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export PATH="$PATH:/Users/bglover/depot_tools"
+export PATH="$PATH:$HOME/depot_tools"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
