@@ -25,3 +25,6 @@ for v in tabs spaces preview arc intelligence; do
   n=$((n + 1))
 done
 echo "Wrote ads/avora-ad-1..5"
+
+render post.html avora-facebook-post.png 1080 1350
+echo "Wrote avora-facebook-post.png"
