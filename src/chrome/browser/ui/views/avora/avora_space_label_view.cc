@@ -29,6 +29,9 @@ constexpr int kFontSize = 12;
 // The window palette's text at this alpha.
 constexpr SkAlpha kTextAlpha = 0x80;
 
+// Narrower than this (a compact sidebar's rail is 56) the name is left out.
+constexpr int kMinWidthForName = 120;
+
 }  // namespace
 
 AvoraSpaceLabelView::AvoraSpaceLabelView(BrowserWindowInterface* browser,
@@ -81,6 +84,13 @@ void AvoraSpaceLabelView::OnThemeChanged() {
   views::View::OnThemeChanged();
   label_->SetEnabledColor(
       SkColorSetA(WindowTheme::PaletteFor(this).text, kTextAlpha));
+}
+
+void AvoraSpaceLabelView::OnBoundsChanged(const gfx::Rect& previous_bounds) {
+  // A compact sidebar's rail has no room for a name: elided to its first
+  // letter it reads as clutter, so the row stays empty until hovering widens
+  // the sidebar back out.
+  label_->SetVisible(width() >= kMinWidthForName);
 }
 
 void AvoraSpaceLabelView::OnSpacesChanged() {

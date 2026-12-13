@@ -42,6 +42,7 @@ class AvoraSpaceLabelView : public views::View,
 
   // views::View:
   void OnThemeChanged() override;
+  void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
 
   // SpaceManagerObserver:
   void OnSpacesChanged() override;

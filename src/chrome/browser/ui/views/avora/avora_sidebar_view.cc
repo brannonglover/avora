@@ -44,6 +44,7 @@
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/button/image_button.h"
+#include "ui/views/vector_icons.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/label.h"
@@ -164,6 +165,19 @@ class AvoraNavButton : public views::Button {
   // |callback| instead of its press callback.  Used for the history menus.
   void SetLongPressCallback(base::RepeatingClosure callback) {
     long_press_cb_ = std::move(callback);
+  }
+
+  // Asks |provider| for the tooltip each time one is shown, for a button
+  // whose action depends on state it does not track itself.
+  void SetTooltipProvider(
+      base::RepeatingCallback<std::u16string()> provider) {
+    tooltip_provider_ = std::move(provider);
+  }
+
+  // views::View:
+  std::u16string GetRenderedTooltipText(const gfx::Point& p) const override {
+    return tooltip_provider_ ? tooltip_provider_.Run()
+                             : views::Button::GetRenderedTooltipText(p);
   }
 
   // views::Button:
@@ -291,6 +305,7 @@ class AvoraNavButton : public views::Button {
   const raw_ref<const gfx::VectorIcon> icon_;
   gfx::SlideAnimation press_animation_{this};
   base::RepeatingClosure long_press_cb_;
+  base::RepeatingCallback<std::u16string()> tooltip_provider_;
   base::OneShotTimer long_press_timer_;
   bool suppress_click_ = false;
 };
@@ -500,9 +515,30 @@ AvoraSidebarView::AvoraSidebarView(Profile* profile,
 
   // Sidebar toggle, seated just right of the traffic lights.  A flexible
   // spacer after it keeps the nav buttons pinned to the trailing edge.
-  toggle_sidebar_button_ = nav_row_->AddChildView(
-      MakeNavButton(kDockToLeftIcon, std::move(toggle_sidebar_cb),
-                    u"Hide sidebar (\u2318S)"));
+  // A click puts the sidebar away (or, from compact mode, brings the full
+  // sidebar back); right-click or hold offers both ways of putting it away.
+  toggle_sidebar_cb_ = std::move(toggle_sidebar_cb);
+  {
+    auto toggle = std::make_unique<AvoraNavButton>(
+        kDockToLeftIcon,
+        base::BindRepeating(&AvoraSidebarView::OnSidebarButtonPressed,
+                            base::Unretained(this)));
+    toggle->SetPreferredSize(gfx::Size(kNavButtonSize, kNavButtonSize));
+    toggle->SetTooltipText(u"Hide sidebar (\u2318S)");
+    toggle->SetLongPressCallback(
+        base::BindRepeating(&AvoraSidebarView::ShowSidebarModeMenu,
+                            base::Unretained(this)));
+    toggle->SetTooltipProvider(base::BindRepeating(
+        [](const AvoraSidebarView* view) -> std::u16string {
+          return view->IsCompact()
+                     ? u"Full sidebar (\u21E7\u2318L) \u2014 right-click "
+                       u"for more"
+                     : u"Hide sidebar (\u2318S) \u2014 right-click for "
+                       u"compact";
+        },
+        base::Unretained(this)));
+    toggle_sidebar_button_ = nav_row_->AddChildView(std::move(toggle));
+  }
   toggle_sidebar_button_->SetProperty(
       views::kMarginsKey,
       gfx::Insets::TLBR(kToggleOpticalNudge, 0, 0, 0));
@@ -630,6 +666,115 @@ void AvoraSidebarView::SetForwardEnabled(bool enabled) {
   if (forward_button_) {
     forward_button_->SetEnabled(enabled);
   }
+}
+
+void AvoraSidebarView::SetSidebarModeCallbacks(
+    base::RepeatingCallback<bool()> is_hidden_cb,
+    base::RepeatingCallback<bool()> is_compact_cb,
+    base::RepeatingCallback<void(bool)> set_compact_cb) {
+  is_hidden_cb_ = std::move(is_hidden_cb);
+  is_compact_cb_ = std::move(is_compact_cb);
+  set_compact_cb_ = std::move(set_compact_cb);
+}
+
+bool AvoraSidebarView::IsCompact() const {
+  return is_compact_cb_ && is_compact_cb_.Run();
+}
+
+bool AvoraSidebarView::IsHidden() const {
+  return is_hidden_cb_ && is_hidden_cb_.Run();
+}
+
+void AvoraSidebarView::OnSidebarButtonPressed() {
+  // From compact mode the button is the way back out, the same spot the user
+  // pressed (or held) to get in.
+  if (IsCompact() && set_compact_cb_) {
+    set_compact_cb_.Run(false);
+    return;
+  }
+  if (toggle_sidebar_cb_) {
+    toggle_sidebar_cb_.Run();
+  }
+}
+
+void AvoraSidebarView::ShowSidebarModeMenu() {
+  if (!toggle_sidebar_button_) {
+    return;
+  }
+  const bool hidden = IsHidden();
+  const bool compact = IsCompact();
+
+  views::View* const anchor = toggle_sidebar_button_;
+  const avora::SpaceThemePalette& palette =
+      avora::WindowTheme::PaletteFor(anchor);
+  auto delegate = std::make_unique<views::BubbleDialogDelegate>(
+      anchor, views::BubbleBorder::TOP_LEFT);
+  delegate->SetButtons(static_cast<int>(ui::mojom::DialogButton::kNone));
+  delegate->set_margins(gfx::Insets::VH(6, 0));
+  delegate->SetTitle(u"");
+  delegate->SetShowTitle(false);
+  delegate->SetShowCloseButton(false);
+  delegate->SetBackgroundColor(palette.surface);
+
+  auto wrapper = std::make_unique<views::View>();
+  auto* layout = wrapper->SetLayoutManager(std::make_unique<views::BoxLayout>(
+      views::BoxLayout::Orientation::kVertical, gfx::Insets(), 0));
+  layout->set_cross_axis_alignment(
+      views::BoxLayout::CrossAxisAlignment::kStretch);
+
+  auto* const delegate_raw = delegate.get();
+  // Closes the menu, then runs |action|.  The action may move or hide the
+  // header this menu hangs off, so the menu goes first.
+  auto close_then = [](views::BubbleDialogDelegate* d,
+                       base::RepeatingClosure action) {
+    if (d->GetWidget()) {
+      d->GetWidget()->Close();
+    }
+    action.Run();
+  };
+
+  // Hide (CMD+S).  Hiding a compact sidebar brings it back to full first, so
+  // the sidebar that peeks back in later is the whole thing.
+  wrapper->AddChildView(std::make_unique<ManageBubbleRow>(
+      kDockToLeftIcon,
+      hidden ? u"Show sidebar   \u2318S" : u"Hide sidebar   \u2318S", palette,
+      base::BindRepeating(
+          close_then, base::Unretained(delegate_raw),
+          base::BindRepeating(
+              [](AvoraSidebarView* view, bool compact) {
+                if (compact && view->set_compact_cb_) {
+                  view->set_compact_cb_.Run(false);
+                }
+                if (view->toggle_sidebar_cb_) {
+                  view->toggle_sidebar_cb_.Run();
+                }
+              },
+              base::Unretained(this), compact))));
+
+  // Compact (Shift+CMD+L).  Compacting a hidden sidebar docks it first, so
+  // the rail is actually on screen.
+  wrapper->AddChildView(std::make_unique<ManageBubbleRow>(
+      compact ? views::kMenuCloseCustomIcon : views::kMenuOpenIcon,
+      compact ? u"Full sidebar   \u21E7\u2318L"
+              : u"Compact sidebar   \u21E7\u2318L",
+      palette,
+      base::BindRepeating(
+          close_then, base::Unretained(delegate_raw),
+          base::BindRepeating(
+              [](AvoraSidebarView* view, bool hidden, bool compact) {
+                if (hidden && view->toggle_sidebar_cb_) {
+                  view->toggle_sidebar_cb_.Run();
+                }
+                if (view->set_compact_cb_) {
+                  view->set_compact_cb_.Run(!compact);
+                }
+              },
+              base::Unretained(this), hidden, compact))));
+
+  delegate->SetContentsView(std::move(wrapper));
+  auto* widget = avora::CreateAvoraBubble(std::move(delegate));
+  avora::WindowTheme::MatchColorMode(widget);
+  widget->Show();
 }
 
 void AvoraSidebarView::ShowNavHistoryMenu(

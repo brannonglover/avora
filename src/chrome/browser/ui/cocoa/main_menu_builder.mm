@@ -404,6 +404,17 @@ NSMenuItem* BuildViewMenu(NSApplication* nsapp,
         })
         .Build();
   // clang-format on
+
+  // Avora: upstream's "Collapse Vertical Tabs" is Avora's compact sidebar --
+  // a rail of favicons that widens back out on hover -- and it sits beside
+  // "Toggle Sidebar" (CMD+S) as the other way of putting the side nav away.
+  // Named here rather than in generated_resources.grd so the overlay doesn't
+  // carry a copy of that file.  The checkmark (on while compact) comes from
+  // BrowserNativeWidgetMac's validation of the command.
+  if (NSMenuItem* compact_item =
+          [item.submenu itemWithTag:IDC_TOGGLE_VERTICAL_TABS_COLLAPSE]) {
+    compact_item.title = @"Compact Sidebar";
+  }
   return item;
 }
 

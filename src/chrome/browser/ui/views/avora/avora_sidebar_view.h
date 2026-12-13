@@ -92,6 +92,15 @@ class AvoraSidebarView : public views::View,
   views::ImageButton* manage_button() { return manage_button_; }
   views::Button* toggle_sidebar_button() { return toggle_sidebar_button_; }
 
+  // Connects the sidebar button to the window's two ways of putting the side
+  // nav away: hiding it (CMD+S, |is_hidden_cb|) and compacting it to a rail
+  // of favicons (Shift+CMD+L, |is_compact_cb| / |set_compact_cb|).  A click
+  // hides, or leaves compact mode; right-click or hold opens a menu of both.
+  void SetSidebarModeCallbacks(
+      base::RepeatingCallback<bool()> is_hidden_cb,
+      base::RepeatingCallback<bool()> is_compact_cb,
+      base::RepeatingCallback<void(bool)> set_compact_cb);
+
   // Update the URL displayed in the address chip.
   void SetURL(const std::u16string& url_text);
 
@@ -150,6 +159,17 @@ class AvoraSidebarView : public views::View,
 
   // Show the manage bubble anchored to the manage button.
   void ShowManageBubble();
+
+  // Sidebar button: what a click does, and the menu a hold opens.
+  void OnSidebarButtonPressed();
+  void ShowSidebarModeMenu();
+  bool IsCompact() const;
+  bool IsHidden() const;
+
+  AvoraNavCallback toggle_sidebar_cb_;
+  base::RepeatingCallback<bool()> is_hidden_cb_;
+  base::RepeatingCallback<bool()> is_compact_cb_;
+  base::RepeatingCallback<void(bool)> set_compact_cb_;
 
   // Show the session-history menu for one of the nav buttons, anchored to that
   // button.  Does nothing when there is no history in that direction.

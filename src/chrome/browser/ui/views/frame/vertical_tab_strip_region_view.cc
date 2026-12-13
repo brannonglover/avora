@@ -82,14 +82,25 @@ constexpr int kCollapsedResizeAreaWidth = 2;
 constexpr int kKeyboardResizeWidth = 50;
 constexpr int kSnapDistance = 15;
 
+// Avora: the narrowest a full (uncompacted) side nav may be dragged.  Its
+// header has to seat the traffic lights, the sidebar button and three nav
+// arrows on one row, which upstream's 126 cannot.  The layout drops the header
+// below a slightly lower width, so this keeps a full sidebar clear of that.
+constexpr int kAvoraUncollapsedMinWidth = 220;
+
 // Shadow is used in expand-on-hover mode. Shadow radius and opacity are dynamic
 // and set by the layout.
-constexpr int kExpandOnHoverShadowElevation = 4;
+//
+// Avora: the same shadow marks a CMD+S peek, and either way the side nav is a
+// panel floating over the page, not a strip nudging it.  Upstream's elevation
+// of 4 with no ambient term all but vanished against a dark page, so the
+// shadow is deeper and carries an ambient spread.
+constexpr int kExpandOnHoverShadowElevation = 16;
 constexpr ShadowFrameView::ShadowAlpha kExpandOnHoverShadowAlpha(
-    {.light_key = 0.3,
-     .light_ambient = 0.0,
-     .dark_key = 0.6,
-     .dark_ambient = 0.0});
+    {.light_key = 0.22,
+     .light_ambient = 0.12,
+     .dark_key = 0.7,
+     .dark_ambient = 0.5});
 }  // namespace
 
 DEFINE_CLASS_CUSTOM_ELEMENT_EVENT_TYPE(VerticalTabStripRegionView,
@@ -377,13 +388,26 @@ void VerticalTabStripRegionView::Layout(PassKey) {
   resize_area_->SetBoundsRect(gfx::Rect(bounds().right() - resize_area_width_,
                                         0, resize_area_width_,
                                         bounds().height()));
-  shadow_frame_->SetBoundsRect(GetLocalBounds());
+  gfx::Rect shadow_bounds = GetLocalBounds();
+  shadow_bounds.Outset(avora_shadow_outsets_);
+  shadow_frame_->SetBoundsRect(shadow_bounds);
 
   // Ensure that we update the drop arrow position so that it does not render in
   // the collapsed state when expand on hover is active.
   if (drop_arrow()) {
     drop_arrow()->SetIndex(drop_arrow()->index());
   }
+}
+
+void VerticalTabStripRegionView::SetAvoraShadowOutsets(
+    const gfx::Outsets& outsets) {
+  if (avora_shadow_outsets_ == outsets) {
+    return;
+  }
+  avora_shadow_outsets_ = outsets;
+  gfx::Rect shadow_bounds = GetLocalBounds();
+  shadow_bounds.Outset(avora_shadow_outsets_);
+  shadow_frame_->SetBoundsRect(shadow_bounds);
 }
 
 views::View* VerticalTabStripRegionView::GetDefaultFocusableChild() {
@@ -399,7 +423,7 @@ gfx::Size VerticalTabStripRegionView::GetMinimumSize() const {
   auto min_size = BaseTabStripRegionView::GetMinimumSize();
   min_size.set_width((state_controller_->IsCollapsed() || IsAnimatingSize())
                          ? kCollapsedWidth
-                         : kUncollapsedMinWidth);
+                         : kAvoraUncollapsedMinWidth);
   return min_size;
 }
 
@@ -597,11 +621,18 @@ void VerticalTabStripRegionView::OnResize(int resize_amount,
   }
 
   tabs::VerticalTabStripState new_state;
-  new_state.collapsed = proposed_width <= kCollapseSnapWidth;
+  // Avora: dragging the edge never compacts the sidebar.  Compact mode is
+  // entered deliberately (the sidebar button's menu, View > Compact Sidebar,
+  // Shift+Cmd+L); snapping into it mid-drag was the easiest way to end up
+  // there without knowing how.  Dragging a compact sidebar wider still
+  // brings it back out.
+  new_state.collapsed =
+      previously_collapsed && proposed_width <= kCollapseSnapWidth;
   new_state.uncollapsed_width = target_collapse_state_.uncollapsed_width;
   if (!new_state.collapsed) {
     new_state.uncollapsed_width =
-        std::clamp(proposed_width, kUncollapsedMinWidth, kUncollapsedMaxWidth);
+        std::clamp(proposed_width, kAvoraUncollapsedMinWidth,
+                   kUncollapsedMaxWidth);
     if (std::abs(new_state.uncollapsed_width -
                  tabs::kVerticalTabStripDefaultUncollapsedWidth) <
         kSnapDistance) {

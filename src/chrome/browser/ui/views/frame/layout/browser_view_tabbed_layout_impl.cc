@@ -60,6 +60,7 @@
 
 #if BUILDFLAG(IS_MAC)
 #include "chrome/browser/ui/fullscreen_util_mac.h"
+#include "chrome/browser/ui/views/avora/avora_caption_buttons_mac.h"
 #endif
 
 namespace {
@@ -68,6 +69,15 @@ namespace {
 // sidebar back in.  Matches the content card's gutter, so the target is the
 // whole visible margin rather than an invisible sliver of it.
 constexpr int kAvoraEdgeHoverWidth = 14;
+
+// Narrowest the side nav can be and still carry Avora's header and spaces bar.
+// Below it -- a compact sidebar at rest, or partway through collapsing -- they
+// are left out rather than squeezed.
+constexpr int kAvoraSidebarChromeMinWidth = 200;
+
+// Trailing corner radius and shadow of the side nav while it floats over the
+// page: a CMD+S peek, or a compact sidebar expanded by hovering.
+constexpr int kAvoraOverlayCornerRadius = 12;
 
 // Minimum area next to caption buttons to use as a grab handle.
 constexpr int kVerticalTabsGrabHandleSize = 40;
@@ -720,6 +730,15 @@ BrowserViewTabbedLayoutImpl::GetVerticalTabStripCollapsedState() const {
 
 int BrowserViewTabbedLayoutImpl::GetCollapsedVerticalTabStripRelativeTop()
     const {
+  // Avora: the side nav always runs the full height of the window.  Upstream
+  // drops a collapsed strip below the caption buttons, but Avora's caption
+  // buttons live in the sidebar's own nav row and hide with it (see
+  // DoPostLayoutVisualAdjustments), so there is nothing up there to clear --
+  // and the offset left the traffic lights floating over the page above a
+  // hover-expanded sidebar.
+  if (GetTabStripType() == TabStripType::kVertical) {
+    return 0;
+  }
   // When the top container isn't in the browser view, the exclusion won't apply
   // and the tabstrip goes all the way to the top.
   if (!IsParentedTo(views().top_container, views().browser_view)) {
@@ -925,9 +944,17 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
         horizontal_layout.vertical_tab_strip_width +
             horizontal_layout.avora_sidebar_reserved_cut;
 
+    // Avora: the header (traffic lights, nav row, address chip) and the
+    // spaces bar need the sidebar's full width.  A compact sidebar at rest is
+    // a narrow rail of favicons, so they stand aside until hovering widens it
+    // back out.  The rail keeps their space empty meanwhile, so its favicons
+    // sit exactly where the tab list will be when hovering brings them back,
+    // and nothing jumps as they appear.
+    const bool avora_wide_enough =
+        vertical_tab_strip_bounds.width() >= kAvoraSidebarChromeMinWidth;
     const bool avora_active =
         layout_data_->tab_strip_type == TabStripType::kVertical &&
-        avora_sidebar_showing &&
+        avora_sidebar_showing && avora_wide_enough &&
         !is_fullscreen(layout_data_->window_state);
 
     gfx::Rect avora_header_bounds;
@@ -942,6 +969,14 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
 
       adjusted_tab_strip_bounds.Inset(
           gfx::Insets::TLBR(AvoraSidebarView::kHeaderHeight, 0, 0, 0));
+    }
+
+    if (layout_data_->tab_strip_type == TabStripType::kVertical &&
+        avora_sidebar_showing && !avora_wide_enough &&
+        !is_fullscreen(layout_data_->window_state)) {
+      adjusted_tab_strip_bounds.Inset(
+          gfx::Insets::TLBR(AvoraSidebarView::kHeaderHeight, 0,
+                            AvoraSidebarView::kSpacesBarHeight, 0));
     }
 
     if (avora_active && views().avora_spaces_bar) {
@@ -1851,6 +1886,14 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
     }
     vertical_tabs_background->SetOutline(vertical_tabs_outline);
 
+    // Avora: the side nav is three views stacked -- header, tab region,
+    // spaces bar -- so it styles itself as one panel rather than letting the
+    // region round and outline its middle section on its own.
+    if (views().avora_sidebar_header) {
+      ApplyAvoraSidebarStyle(vertical_tabs_background, vertical_tabs_corners,
+                             vertical_tabs_outline);
+    }
+
     // Cut the vertical tab strip out of the top container.
     if (!frame_color.is_opaque()) {
       top_container_cutout_views.push_back(
@@ -2072,6 +2115,96 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
 
     main_background->SetCorners(main_background_corners);
   }
+}
+
+void BrowserViewTabbedLayoutImpl::ApplyAvoraSidebarStyle(
+    CustomCornersBackground* region_background,
+    CustomCornersBackground::Corners region_corners,
+    CustomCornersBackground::Outline region_outline) {
+  auto* const region = views().vertical_tab_strip_region_view.get();
+  auto* const header = views().avora_sidebar_header.get();
+  auto* const spaces_bar = views().avora_spaces_bar.get();
+  const bool region_showing = region->GetVisible();
+  const bool header_showing = header->GetVisible();
+  const bool spaces_bar_showing = spaces_bar && spaces_bar->GetVisible();
+
+  // How far the side nav is floating over the page rather than sitting beside
+  // it.  A CMD+S peek floats once the sidebar is hidden *and* revealed again;
+  // a compact sidebar floats as hovering widens it.  Either way the value
+  // runs 0 to 1 with its animation, so the shadow and corners fade in and out
+  // with the motion instead of snapping.
+  const double hidden_fraction =
+      layout_data_->horizontal_layout.avora_sidebar_hidden_fraction;
+  const double overlay_fraction = std::clamp(
+      delegate()
+          .GetAnimationController()
+          ->GetCurrentValue(AvoraSidebarAnimations::kSidebar,
+                            AvoraSidebarAnimations::kOverlayFraction)
+          .value_or(0.0),
+      0.0, 1.0);
+  const double floating =
+      region_showing
+          ? std::clamp(std::max(hidden_fraction * overlay_fraction,
+                                static_cast<double>(
+                                    layout_data_->vertical_tab_strip_animation
+                                        .expand_on_hover_width)),
+                       0.0, 1.0)
+          : 0.0;
+
+  // The region's own trailing corners and its top and bottom strokes would
+  // draw seams where it meets the header and the spaces bar.
+  region_corners[CornerOrientation::kTopTrailing] = {};
+  region_corners[CornerOrientation::kBottomTrailing] = {};
+  region_background->SetCorners(region_corners);
+  region_outline.top = false;
+  region_outline.bottom = false;
+  region_background->SetOutline(region_outline);
+
+  // One shadow for the whole panel, cast from the region but stretched over
+  // the header and spaces bar.
+  region->SetAvoraShadowOutsets(gfx::Outsets::TLBR(
+      header_showing ? header->height() : 0, 0,
+      spaces_bar_showing ? spaces_bar->height() : 0, 0));
+  auto* const shadow_frame = region->shadow_frame();
+  if (floating > 0.0) {
+    shadow_frame->SetShadowCornerRadius(kAvoraOverlayCornerRadius);
+    shadow_frame->SetShadowOpacity(floating);
+    shadow_frame->SetShadowVisible(true);
+  } else {
+    shadow_frame->SetShadowVisible(false);
+  }
+
+  // Round the panel's trailing corners: the header carries the top one and
+  // the spaces bar the bottom one.  Both already paint to layers (they have
+  // to, to draw above the page), so the layer clip does the rounding.
+  const float radius =
+      static_cast<float>(kAvoraOverlayCornerRadius * floating);
+  if (header->layer()) {
+    header->layer()->SetFillsBoundsOpaquely(radius == 0.0f);
+    header->layer()->SetRoundedCornerRadius(
+        gfx::RoundedCornersF(0.0f, radius, 0.0f, 0.0f));
+  }
+  if (spaces_bar && spaces_bar->layer()) {
+    spaces_bar->layer()->SetFillsBoundsOpaquely(radius == 0.0f);
+    spaces_bar->layer()->SetRoundedCornerRadius(
+        gfx::RoundedCornersF(0.0f, 0.0f, radius, 0.0f));
+  }
+
+#if BUILDFLAG(IS_MAC)
+  // The traffic lights sit in the header's nav row, so they come and go with
+  // it: docked, peeked, or a compact sidebar hovered wide.  While CMD+S is
+  // sliding the sidebar away (hidden but not floating), they leave at once
+  // rather than hang over a panel on its way out.  In fullscreen macOS owns
+  // them.
+  if (views::Widget* const widget = views().browser_view->GetWidget()) {
+    const bool hide_caption_buttons =
+        !is_fullscreen(layout_data_->window_state) &&
+        (!header_showing ||
+         (hidden_fraction > 0.0 && overlay_fraction < 1.0));
+    avora::SetCaptionButtonsHidden(widget->GetNativeWindow(),
+                                   hide_caption_buttons);
+  }
+#endif
 }
 
 void BrowserViewTabbedLayoutImpl::DoPostLayoutCleanup() {

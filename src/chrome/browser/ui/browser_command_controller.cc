@@ -727,6 +727,12 @@ void BrowserCommandController::HandleCommandWithDisposition(
         }
       }
 #endif  // !BUILDFLAG(IS_MAC)
+      // Avora: compacting a hidden (CMD+S) sidebar docks it first, so the
+      // rail of favicons is actually on screen.
+      if (auto* bv = BrowserView::GetBrowserViewForBrowser(browser_);
+          bv && bv->IsAvoraSidebarHidden()) {
+        bv->SetAvoraSidebarHidden(false);
+      }
       ToggleCollapseVerticalTabs(browser_);
       break;
     case IDC_VERTICAL_TABS_SEND_FEEDBACK:

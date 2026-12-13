@@ -1174,6 +1174,25 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
               },
               base::Unretained(this))));
     }
+    // The sidebar button's two ways of putting the side nav away: hiding it
+    // (CMD+S) and compacting it to a rail of favicons (Shift+CMD+L).
+    avora_sidebar_header_->SetSidebarModeCallbacks(
+        base::BindRepeating(&BrowserView::IsAvoraSidebarHidden,
+                            base::Unretained(this)),
+        base::BindRepeating(
+            [](tabs::VerticalTabStripStateController* controller) {
+              return controller->IsCollapsed();
+            },
+            base::Unretained(vertical_tab_strip_state_controller)),
+        base::BindRepeating(
+            [](tabs::VerticalTabStripStateController* controller,
+               bool compact) {
+              if (controller->IsCollapsed() != compact) {
+                controller->RequestCollapse(compact);
+              }
+            },
+            base::Unretained(vertical_tab_strip_state_controller)));
+
     avora_spaces_bar_ = AddChildView(std::make_unique<AvoraSpacesBarView>(
         base::BindRepeating([](const std::string& space_id) {
           LOG(INFO) << "[Avora] Space clicked: " << space_id;
@@ -6933,6 +6952,16 @@ void BrowserView::SetAvoraSidebarHidden(bool hidden) {
   }
   avora_sidebar_hidden_ = hidden;
 
+  // A hidden sidebar is a whole one: hiding from compact mode brings the full
+  // sidebar back first, so the one that peeks in later has its header.
+  if (hidden) {
+    if (auto* const state_controller =
+            tabs::VerticalTabStripStateController::From(browser_);
+        state_controller && state_controller->IsCollapsed()) {
+      state_controller->RequestCollapse(false);
+    }
+  }
+
   // Either answer settles the question a peek was asking, so stop watching the
   // pointer.  Note this drops the reveal *state* without running kConceal --
   // where the sidebar is drawn is decided below.
@@ -7026,13 +7055,12 @@ void BrowserView::OnAvoraOverlayWatchTick() {
 }
 
 void BrowserView::UpdateAvoraCaptionButtons() {
-#if BUILDFLAG(IS_MAC)
   // The traffic lights sit in the sidebar's nav row, so they are present
-  // exactly when it is -- docked, or peeked out over the page.
-  avora::SetCaptionButtonsHidden(
-      GetNativeWindow(),
-      avora_sidebar_hidden_ && !avora_sidebar_overlay_revealed_);
-#endif
+  // exactly when its header is -- docked, peeked out over the page, or a
+  // compact sidebar hovered wide.  The layout knows all of that, so it makes
+  // the call (BrowserViewTabbedLayoutImpl::ApplyAvoraSidebarStyle); this only
+  // asks for the pass.
+  InvalidateLayout();
 }
 
 void BrowserView::OnAvoraSidebarAnimationProgressed(
