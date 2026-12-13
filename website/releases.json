@@ -14,9 +14,9 @@
       "Give the compact sidebar its own way in and out, and style both floating sidebars.",
       "Keep Avora's generated logos in the repo, so a fresh Chromium tree can't bring back Chromium's."
     ],
-    "status": "draft",
+    "status": "published",
     "createdAt": "2026-12-13T15:36:43.036Z",
-    "publishedAt": null
+    "publishedAt": "2026-12-13T15:37:13.329Z"
   },
   {
     "version": "1.9.8",
