@@ -51,6 +51,16 @@ module.exports = {
         NSAppTransportSecurity: {
           NSAllowsArbitraryLoads: true,
         },
+        // iOS terminates the app if WebKit touches a privacy-protected
+        // resource without its usage string: "Save to Photos" on a
+        // long-pressed image, and camera/mic from a page's file input or
+        // getUserMedia.
+        NSPhotoLibraryAddUsageDescription:
+          'Avora saves images you choose from web pages to your photo library.',
+        NSCameraUsageDescription:
+          'Websites you visit can ask to use the camera, for example to take a photo to upload.',
+        NSMicrophoneUsageDescription:
+          'Websites you visit can ask to use the microphone, for example for calls or voice input.',
       },
     },
     android: {
