@@ -1,5 +1,41 @@
 [
   {
+    "version": "1.9.9",
+    "chromium": "155.0.8038.0",
+    "file": "Avora-1.9.9-arm64.dmg",
+    "sizeBytes": 183869176,
+    "sha256": "91da3b150f515cb9f08c6984827a8502f0b7378a2f2c5fc9e53ced5f09bbe3b4",
+    "notarized": true,
+    "edSignature": "UPy0y0v+3KZAofsSxDORtg36gCKVPv92nK5ZPb0S/8doW+aIe9T1Y0VzYR0fMGHpBbMpur7EokypcUoJ/tKcBA==",
+    "gitSha": "d1d689df7e4ee2359f8938539f6a6ce99b340558",
+    "title": null,
+    "bullets": [
+      "Always use overlay scroll bars, so persistent ones don't eat into the page's rounded frame.",
+      "Give the compact sidebar its own way in and out, and style both floating sidebars.",
+      "Keep Avora's generated logos in the repo, so a fresh Chromium tree can't bring back Chromium's."
+    ],
+    "status": "draft",
+    "createdAt": "2026-12-13T15:36:43.036Z",
+    "publishedAt": null
+  },
+  {
+    "version": "1.9.8",
+    "chromium": "155.0.8038.0",
+    "file": "Avora-1.9.8-arm64.dmg",
+    "sizeBytes": 183867113,
+    "sha256": "d5f1647c22fe349f244bcc3b85cf8e4c93304bff9e1db09f47f718e33a294606",
+    "notarized": true,
+    "edSignature": "N/l3PudMIll5Fqe1r6fJPVJ+ghF9yvcv0W7FRiCK7UBssI0z7e64onsTJgKIwVtp8iYZ/mgyuU5nPk6SkOoJDA==",
+    "gitSha": "7fe52292505a2ed241d24b8d4e164a74716cce64",
+    "title": null,
+    "bullets": [
+      "Keep Avora's generated logos in the repo, so a fresh Chromium tree can't bring back Chromium's."
+    ],
+    "status": "published",
+    "createdAt": "2026-12-06T18:33:00.692Z",
+    "publishedAt": "2026-12-13T15:37:09.311Z"
+  },
+  {
     "version": "1.9.7",
     "chromium": "155.0.8038.0",
     "file": "Avora-1.9.7-arm64.dmg",
