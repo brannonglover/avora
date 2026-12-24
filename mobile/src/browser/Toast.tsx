@@ -40,6 +40,8 @@ export function Toast({ toast, onDismiss, bottom }: Props) {
 
   return (
     <Animated.View
+      // With nothing to tap on it, it lets touches through to what's below.
+      pointerEvents={toast.actionLabel ? 'auto' : 'none'}
       style={[
         styles.toast,
         {

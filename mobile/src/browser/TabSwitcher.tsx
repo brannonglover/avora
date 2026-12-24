@@ -1,5 +1,5 @@
-import { CircleUser, Folder as FolderIcon, Pin, Plus, Star, X } from 'lucide-react-native';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CircleUser, Folder as FolderIcon, Pin, Plus, Star, Undo2, X } from 'lucide-react-native';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -11,6 +11,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -41,6 +42,8 @@ type Props = {
   onMoveTab: (id: string, by: number) => void;
   onNewTab: () => void;
   onClearToday: () => void;
+  // Brings back what was last closed here; missing when there's nothing to.
+  onUndo?: () => void;
   onAccount: () => void;
   onDone: () => void;
 };
@@ -61,14 +64,13 @@ export const TabSwitcher = memo(function TabSwitcher(props: Props) {
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
   const scrollRef = useRef<ScrollViewInstance>(null);
-  // Read when the switcher opens, not on every change of tab.
-  const activeIdRef = useRef(activeId);
-  useLayoutEffect(() => {
-    activeIdRef.current = activeId;
-  });
-  const todayY = useRef(0);
+  // The current tab's tile or row, or the folder it's in.
+  const activeRef = useRef<ViewInstance>(null);
+  const laidOut = useRef(false);
   const [openFolder, setOpenFolder] = useState<{ id: string; spaceId: string } | null>(null);
   if (!visible && openFolder) setOpenFolder(null);
+
+  const { scroller, scrollProps } = useAutoScroller(scrollRef);
 
   useEffect(() => {
     Animated.spring(slide, {
@@ -77,9 +79,12 @@ export const TabSwitcher = memo(function TabSwitcher(props: Props) {
       speed: 20,
       bounciness: 0,
     }).start(({ finished }) => {
-      if (finished && !visible) setMounted(false);
+      if (!finished || visible) return;
+      setMounted(false);
+      laidOut.current = false;
+      scroller.reset();
     });
-  }, [visible, slide]);
+  }, [visible, slide, scroller]);
 
   const favorites = tabs.filter((t) => t.kind === 'favorite');
   const pinned = useMemo(
@@ -95,7 +100,6 @@ export const TabSwitcher = memo(function TabSwitcher(props: Props) {
     const tab = tabsById.get(id);
     if (tab) props.onTabActions(tab);
   };
-  const { scroller, scrollProps } = useAutoScroller(scrollRef);
   const favoritesDrag = useReorder({
     keys: favorites.map((t) => t.id),
     mode: 'grid',
@@ -118,15 +122,20 @@ export const TabSwitcher = memo(function TabSwitcher(props: Props) {
     scroller,
   });
   // Open with the current tab in view; once open, leave scrolling to the user.
-  const todayLayoutOf = todayDrag.layoutOf;
+  // The list can only scroll once it's laid out, which on opening is when its
+  // content first gets a size. Reopened mid-close, it already has one.
+  const revealActive = useCallback(() => {
+    if (activeRef.current) scroller.reveal(activeRef.current);
+  }, [scroller]);
   useEffect(() => {
-    if (!visible) return;
-    const frame = requestAnimationFrame(() => {
-      const rowY = todayLayoutOf(activeIdRef.current)?.y ?? 0;
-      scrollRef.current?.scrollTo({ y: Math.max(0, todayY.current + rowY - 240), animated: false });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [visible, todayLayoutOf]);
+    if (visible && laidOut.current) revealActive();
+  }, [visible, revealActive]);
+  const onContentSizeChange = (w: number, h: number) => {
+    scrollProps.onContentSizeChange(w, h);
+    if (laidOut.current) return;
+    laidOut.current = true;
+    revealActive();
+  };
   const shownFolder =
     openFolder?.spaceId === props.activeSpaceId
       ? pinned.find((e) => e.kind === 'folder' && e.folder.id === openFolder.id)
@@ -178,6 +187,7 @@ export const TabSwitcher = memo(function TabSwitcher(props: Props) {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         {...scrollProps}
+        onContentSizeChange={onContentSizeChange}
       >
         {favorites.length ? (
           <View style={styles.section}>
@@ -186,7 +196,7 @@ export const TabSwitcher = memo(function TabSwitcher(props: Props) {
               {favorites.map((tab) => {
                 const drag = favoritesDrag.item(tab.id);
                 return (
-                  <Animated.View key={tab.id} {...drag.wrapper}>
+                  <Animated.View key={tab.id} ref={tab.id === activeId ? activeRef : undefined} {...drag.wrapper}>
                     <Tile
                       size={tileSize}
                       active={tab.id === activeId}
@@ -211,7 +221,7 @@ export const TabSwitcher = memo(function TabSwitcher(props: Props) {
               {pinned.map((entry) => {
                 const drag = pinnedDrag.item(entry.kind === 'tab' ? entry.tab.id : entry.folder.id);
                 return entry.kind === 'tab' ? (
-                  <Animated.View key={entry.tab.id} {...drag.wrapper}>
+                  <Animated.View key={entry.tab.id} ref={entry.tab.id === activeId ? activeRef : undefined} {...drag.wrapper}>
                     <Tile
                       size={tileSize}
                       label={titleOf(entry.tab)}
@@ -227,7 +237,11 @@ export const TabSwitcher = memo(function TabSwitcher(props: Props) {
                   </Animated.View>
                 ) : (
                   // Folders hold their place; tabs can be dragged past them.
-                  <Animated.View key={entry.folder.id} {...drag.wrapper}>
+                  <Animated.View
+                    key={entry.folder.id}
+                    ref={entry.tabs.some((t) => t.id === activeId) ? activeRef : undefined}
+                    {...drag.wrapper}
+                  >
                   <Tile
                     size={tileSize}
                     label={entry.folder.title || 'Folder'}
@@ -249,7 +263,7 @@ export const TabSwitcher = memo(function TabSwitcher(props: Props) {
           </View>
         ) : null}
 
-        <View style={styles.section} onLayout={(e) => (todayY.current = e.nativeEvent.layout.y)}>
+        <View style={styles.section}>
           <View style={styles.sectionRow}>
             <SectionLabel text="Today" />
             {today.length ? (
@@ -263,7 +277,7 @@ export const TabSwitcher = memo(function TabSwitcher(props: Props) {
               {today.map((tab, i) => {
                 const drag = todayDrag.item(tab.id);
                 return (
-                  <Animated.View key={tab.id} {...drag.wrapper}>
+                  <Animated.View key={tab.id} ref={tab.id === activeId ? activeRef : undefined} {...drag.wrapper}>
                     <TabRow
                       tab={tab}
                       active={tab.id === activeId}
@@ -292,7 +306,20 @@ export const TabSwitcher = memo(function TabSwitcher(props: Props) {
         ]}
       >
         <View style={[styles.column, styles.footerRow]}>
-          <View style={styles.footerSide} />
+          <View style={[styles.footerSide, { alignItems: 'flex-start' }]}>
+            {props.onUndo ? (
+              <Pressable
+                hitSlop={10}
+                onPress={props.onUndo}
+                style={({ pressed }) => [styles.undo, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Undo close"
+              >
+                <Undo2 size={18} color={colors.accent} />
+                <Text style={styles.done}>Undo</Text>
+              </Pressable>
+            ) : null}
+          </View>
           <Pressable
             onPress={props.onNewTab}
             style={({ pressed }) => [styles.newTab, pressed && { opacity: 0.85 }]}
@@ -787,6 +814,7 @@ const styles = StyleSheet.create({
   },
   footerRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20 },
   footerSide: { flex: 1 },
+  undo: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   newTab: {
     flexDirection: 'row',
     alignItems: 'center',

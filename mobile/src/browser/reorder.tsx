@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   type LayoutChangeEvent,
   type LayoutRectangle,
   PanResponder,
   type ScrollViewInstance,
+  type ViewInstance,
 } from 'react-native';
 
 // How close to the scroll view's top or bottom edge, in points, a dragged item
@@ -19,6 +20,11 @@ export type AutoScroller = {
   // Scrolls toward the edge the finger is near; returns how far it moved.
   step: (pageY: number) => number;
   setLocked: (locked: boolean) => void;
+  // Jumps so that `view`, somewhere in the content, is centred, or as near to
+  // it as the content allows.
+  reveal: (view: ViewInstance) => void;
+  // The scroll view was unmounted; the next one starts from the top.
+  reset: () => void;
 };
 
 // Wires a ScrollView up so a drag inside it can scroll it.
@@ -54,6 +60,24 @@ export function useAutoScroller(scrollRef: React.RefObject<ScrollViewInstance | 
           });
         }
         setLocked(lock);
+      },
+      // Measured on the spot: a tab that was only just opened has no layout
+      // on record yet. Both measurements are off by the same amount while the
+      // switcher slides in, so their difference holds.
+      reveal: (view) => {
+        const scroll = scrollRef.current;
+        scroll?.measureInWindow((_sx, top, _sw, height) => {
+          view.measureInWindow((_x, y, _w, h) => {
+            const m = metrics.current;
+            const target = m.y + y - top - (height - h) / 2;
+            const next = Math.max(0, Math.min(m.content - height, target));
+            m.y = next;
+            scroll.scrollTo({ y: next, animated: false });
+          });
+        });
+      },
+      reset: () => {
+        metrics.current.y = 0;
       },
     }),
     [scrollRef],
@@ -331,8 +355,5 @@ export function useReorder({
     };
   };
 
-  // An item's last layout, relative to its container.
-  const layoutOf = useCallback((key: string) => layouts.get(key), [layouts]);
-
-  return { item, layoutOf, dragging: lifted !== null };
+  return { item, dragging: lifted !== null };
 }

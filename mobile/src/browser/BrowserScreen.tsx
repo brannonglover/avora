@@ -110,6 +110,8 @@ export function BrowserScreen() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  // What's been closed since the tab switcher opened, latest last.
+  const [undos, setUndos] = useState<(() => void)[]>([]);
 
   const nav = navById[activeTab?.id ?? ''] ?? IDLE_NAV;
   const tabsById = useMemo(() => new Map(tabs.map((t) => [t.id, t])), [tabs]);
@@ -163,6 +165,22 @@ export function BrowserScreen() {
   const showToast = useCallback((message: Omit<ToastMessage, 'id'>) => {
     setToast({ ...message, id: Date.now() });
   }, []);
+  // A toast would cover the very tabs being closed, so while the switcher is
+  // up its footer offers the undo instead.
+  const offerUndo = useCallback(
+    (text: string, undo: () => void) => {
+      if (switcherOpen) setUndos((prev) => [...prev, undo]);
+      else showToast({ text, actionLabel: 'Undo', onAction: undo });
+    },
+    [switcherOpen, showToast],
+  );
+  const undoLast = useCallback(() => {
+    const undo = undos.at(-1);
+    if (!undo) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setUndos(undos.slice(0, -1));
+    undo();
+  }, [undos]);
   // Until something else comes up, say what the first sign-in did with this
   // phone's tabs.
   const merged = state.merged;
@@ -270,33 +288,38 @@ export function BrowserScreen() {
     if (tab.previewPath) deletePreview(tab.previewPath).catch(() => {});
   }, []);
 
+  // Reopening selects the tab. If it wasn't the current one when it closed,
+  // the one that's current now stays so.
+  const reopenLast = useCallback(
+    (tab: Tab, wasActive: boolean) => {
+      const current = latestTabs.current.get(latestActiveId.current ?? '');
+      dispatch({ type: 'reopen' });
+      if (!wasActive && current?.spaceId === tab.spaceId) dispatch({ type: 'activate', id: current.id });
+    },
+    [dispatch],
+  );
+
   const closeTab = useCallback(
     (tab: Tab) => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       if (!tab.pinned) dropPreview(tab);
       dispatch({ type: 'close', id: tab.id });
       if (tab.url && !tab.pinned) {
-        showToast({
-          text: `Closed ${tab.title || hostOf(tab.url)}`,
-          actionLabel: 'Undo',
-          onAction: () => dispatch({ type: 'reopen' }),
-        });
+        const wasActive = tab.id === latestActiveId.current;
+        offerUndo(`Closed ${tab.title || hostOf(tab.url)}`, () => reopenLast(tab, wasActive));
       }
     },
-    [dispatch, showToast, dropPreview],
+    [dispatch, offerUndo, reopenLast, dropPreview],
   );
 
   const removeItem = useCallback(
     (tab: Tab) => {
       dropPreview(tab);
+      const wasActive = tab.id === latestActiveId.current;
       dispatch({ type: 'remove', id: tab.id });
-      showToast({
-        text: `Removed ${tab.title || hostOf(tab.rowUrl)}`,
-        actionLabel: 'Undo',
-        onAction: () => dispatch({ type: 'reopen' }),
-      });
+      offerUndo(`Removed ${tab.title || hostOf(tab.rowUrl)}`, () => reopenLast(tab, wasActive));
     },
-    [dispatch, showToast, dropPreview],
+    [dispatch, offerUndo, reopenLast, dropPreview],
   );
 
   const openNewTab = useCallback(() => {
@@ -408,19 +431,15 @@ export function BrowserScreen() {
             dispatch({ type: 'clearToday' });
             const reopenable = today.filter((t) => t.url !== null).length;
             if (!reopenable) return;
-            showToast({
-              text: `Closed ${today.length} tab${today.length === 1 ? '' : 's'}`,
-              actionLabel: 'Undo',
-              onAction: () => {
-                for (let i = 0; i < reopenable; i++) dispatch({ type: 'reopen' });
-                dispatch({ type: 'activate', id: previousActive });
-              },
+            offerUndo(`Closed ${today.length} tab${today.length === 1 ? '' : 's'}`, () => {
+              for (let i = 0; i < reopenable; i++) dispatch({ type: 'reopen' });
+              dispatch({ type: 'activate', id: previousActive });
             });
           },
         },
       ],
     );
-  }, [tabs, activeTab, activeSpace, dispatch, showToast, dropPreview]);
+  }, [tabs, activeTab, activeSpace, dispatch, offerUndo, dropPreview]);
 
   const tabActions = useCallback(
     (tab: Tab): SheetAction[] => {
@@ -692,6 +711,9 @@ export function BrowserScreen() {
           onShowTabs={() => {
             markTransition();
             setEditing(false);
+            // An undo still on offer moves into the switcher's footer.
+            setUndos(toast?.onAction ? [toast.onAction] : []);
+            if (toast?.onAction) setToast(null);
             setSwitcherOpen(true);
           }}
           onTabsLongPress={openTabsMenu}
@@ -738,6 +760,7 @@ export function BrowserScreen() {
         onTabActions={showTabActions}
         onNewTab={openNewTab}
         onClearToday={clearToday}
+        onUndo={undos.length && state.recentlyClosed.length ? undoLast : undefined}
         onAccount={openAccount}
         onDone={closeSwitcher}
       />
