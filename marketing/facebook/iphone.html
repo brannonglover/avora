@@ -1,0 +1,76 @@
+<!doctype html>
+<!-- iPhone launch post image, 1080x1350 (4:5). The phones are cropped out of
+     the App Store screenshots in mobile/app-store. Render with render.sh. -->
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=block" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0d14; --text: #edf2f5; --muted: #a3afbd;
+    --indigo: #5b6bff; --mint: #7cf3d0; --pink: #ff7ccb;
+  }
+  html, body {
+    margin: 0; width: 1080px; height: 1350px; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: "Sora", system-ui, sans-serif;
+  }
+  .stage { position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(130% 80% at 20% 0%, #1b1740 0%, var(--bg) 60%); }
+
+  .aurora span {
+    position: absolute; top: -25%; width: 40%; height: 90%;
+    filter: blur(90px); opacity: 0.35; transform-origin: top;
+  }
+  .aurora span:nth-child(1) { left: 6%; background: linear-gradient(transparent, var(--indigo) 55%, transparent); transform: skewX(-18deg); }
+  .aurora span:nth-child(2) { left: 38%; background: linear-gradient(transparent, var(--mint) 50%, transparent); transform: skewX(-12deg); opacity: 0.22; }
+  .aurora span:nth-child(3) { left: 68%; background: linear-gradient(transparent, var(--pink) 45%, transparent); transform: skewX(-8deg); }
+
+  .copy { position: absolute; left: 72px; right: 72px; top: 64px; }
+  .brand { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 600; }
+  .brand svg { width: 44px; height: 44px; }
+  h1 { margin: 44px 0 20px; font-size: 92px; line-height: 1.02; font-weight: 700; letter-spacing: -0.035em; }
+  h1 em {
+    font-style: normal;
+    background: linear-gradient(90deg, var(--indigo), var(--mint) 55%, var(--pink));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  p { margin: 0; font-size: 34px; line-height: 1.35; color: var(--muted); }
+  p strong { color: var(--text); font-weight: 600; }
+
+  /* Cuts the phone out of a 1206x2622 App Store screenshot, where it sits at
+     151,659 and measures 905x1934. --s is the zoom. */
+  .phone {
+    position: absolute; overflow: hidden;
+    width: calc(905px * var(--s)); height: calc(1934px * var(--s));
+    border-radius: calc(134px * var(--s));
+    box-shadow: 0 40px 90px rgb(0 0 0 / 0.7), 0 0 140px rgb(91 107 255 / 0.28);
+  }
+  .phone img { position: absolute; left: 0; top: 0; width: 1206px; height: 2622px;
+    transform-origin: 0 0; transform: scale(var(--s)) translate(-151px, -659px); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="copy">
+    <div class="brand">
+      <svg viewBox="150 140 724 720" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="a" x1="150" y1="845" x2="874" y2="845" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#5B6BFF"/><stop offset="0.5" stop-color="#7CF3D0"/><stop offset="1" stop-color="#FF7CCB"/>
+          </linearGradient>
+        </defs>
+        <path fill-rule="evenodd" fill="url(#a)" d="M500,166 Q512,150 524,166 L858,845 L717,845 L653,704 L371,704 L307,845 L166,845 Z M512,358 L614,602 L410,602 Z"/>
+      </svg>
+      Avora Browser
+    </div>
+    <h1>Now on<br><em>your iPhone.</em></h1>
+    <p><strong>Free</strong> on the App Store. For iPad, too.</p>
+  </div>
+  <div class="phone" style="--s: 0.5; left: 556px; top: 580px"><img src="../../mobile/app-store/avora-iphone-6.3-1.png" alt=""></div>
+  <div class="phone" style="--s: 0.55; left: 72px; top: 500px"><img src="../../mobile/app-store/avora-iphone-6.3-2.png" alt=""></div>
+</div>
+</body>
+</html>

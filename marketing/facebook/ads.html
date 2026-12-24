@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Facebook ad images, 1080x1080. One file, five variants: open ad.html?v=tabs
+<!-- Facebook ad images, 1080x1080. One file, five variants: open ads.html#tabs
      (or spaces, preview, arc, intelligence). Render all with render.sh.
      Square so no placement crops it. People see these at ~400px wide on a
      phone, so the words are big and each screenshot is zoomed in on one thing. -->
@@ -115,7 +115,7 @@ const VARIANTS = {
   },
 };
 
-const v = VARIANTS[new URLSearchParams(location.search).get("v")] || VARIANTS.tabs;
+const v = VARIANTS[location.hash.slice(1)] || VARIANTS.tabs;
 document.getElementById("h1").innerHTML = v.h1;
 document.getElementById("sub").textContent = v.sub;
 const shots = document.getElementById("shots");
