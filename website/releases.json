@@ -1,5 +1,22 @@
 [
   {
+    "version": "1.9.10",
+    "chromium": "155.0.8038.0",
+    "file": "Avora-1.9.10-arm64.dmg",
+    "sizeBytes": 183867976,
+    "sha256": "d71f8c3b5f107b48d190480b9463a8bdffe2af948baae81974d59f9e976e5765",
+    "notarized": true,
+    "edSignature": "p/+2lD5s9rv3gZ1U4BV58BHMC6SfsLGN/dvksEt1ScQELD+NUZSPJ4xwzwjMX1kfHZ69BJ6v7JGUIIw5Ezb9DA==",
+    "gitSha": "64be3b067bc29c908838e6697d97a2b7f614fea3",
+    "title": null,
+    "bullets": [
+      "Put an expanded link preview at the bottom of the tab list."
+    ],
+    "status": "published",
+    "createdAt": "2026-12-27T17:44:15.030Z",
+    "publishedAt": "2026-12-27T18:30:14.653Z"
+  },
+  {
     "version": "1.9.9",
     "chromium": "155.0.8038.0",
     "file": "Avora-1.9.9-arm64.dmg",
