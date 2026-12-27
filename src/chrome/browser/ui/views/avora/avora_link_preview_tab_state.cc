@@ -132,9 +132,10 @@ std::unique_ptr<content::WebContents> LinkPreviewTabState::Set(
   content::WebContents* raw_preview = preview.get();
   MarkLinkPreviewTab(raw_preview, host->GetHandle());
 
-  // Immediately after its host, so promoting the preview later lands it where
-  // the user would expect a link opened from that tab to be.  ADD_NONE keeps
-  // it in the background: the overlay, not the tab strip, is what shows it.
+  // Immediately after its host, while it is a hidden preview.  Expanding it
+  // moves it to the end of the strip; see
+  // BrowserView::PromoteAvoraLinkPreviewToTab().  ADD_NONE keeps it in the
+  // background: the overlay, not the tab strip, is what shows it.
   const int host_index = model->GetIndexOfWebContents(tab);
   const int index =
       host_index == TabStripModel::kNoTab

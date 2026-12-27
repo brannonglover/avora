@@ -295,6 +295,38 @@ IN_PROC_BROWSER_TEST_F(AvoraLinkPreviewBrowserTest,
   EXPECT_EQ(content::Visibility::VISIBLE, preview->GetVisibility());
 }
 
+// Expanding from a tab in the middle of the list adds the page at the bottom
+// of the list, not beside the tab it was opened from.
+IN_PROC_BROWSER_TEST_F(AvoraLinkPreviewBrowserTest,
+                       ExpandAddsTabAtBottomOfList) {
+  content::WebContents* const host = model()->GetActiveWebContents();
+  for (int i = 0; i < 2; ++i) {
+    ASSERT_TRUE(ui_test_utils::NavigateToURLWithDisposition(
+        browser(), embedded_test_server()->GetURL("/other.html"),
+        WindowOpenDisposition::NEW_BACKGROUND_TAB,
+        ui_test_utils::BROWSER_TEST_WAIT_FOR_LOAD_STOP));
+  }
+  ASSERT_EQ(3, model()->count());
+  // Grouped, so that the expanded tab also has to stay out of the group.
+  model()->AddToNewGroup({0});
+
+  content::WebContents* const preview = OpenOverlay();
+  ASSERT_TRUE(preview);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return model()->GetActiveWebContents() == preview; }));
+
+  browser_view()->PromoteAvoraLinkPreviewToTabForTesting();
+
+  EXPECT_EQ(0, model()->GetIndexOfWebContents(host));
+  EXPECT_EQ(3, model()->GetIndexOfWebContents(preview));
+  EXPECT_FALSE(model()->GetTabGroupForTab(3).has_value());
+  EXPECT_EQ(preview, model()->GetActiveWebContents());
+  EXPECT_EQ(preview, PrimaryContainerContents());
+  TabView* const row = FindTabView(preview);
+  ASSERT_TRUE(row);
+  EXPECT_TRUE(row->GetVisible());
+}
+
 // Switching straight from the overlay to a third tab.  This is the ordering
 // the spike got wrong: the generic contents swap must not run while the card
 // is still the active container, or the host is evicted from the primary

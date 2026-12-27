@@ -7496,7 +7496,7 @@ void BrowserView::PromoteAvoraLinkPreviewToTab() {
     return;
   }
   // The preview already IS a tab, sitting hidden right after its host, so
-  // expanding is activation and nothing more: no navigation, no reload, no
+  // expanding only moves and activates it: no navigation, no reload, no
   // second WebContents.  Whatever the user has been doing inside the card --
   // a half-filled form, a scrolled position, a live websocket, an editor with
   // unsaved text -- carries over untouched, because it is the same page.
@@ -7520,9 +7520,20 @@ void BrowserView::PromoteAvoraLinkPreviewToTab() {
   // Re-read the index: revealing the row runs the Space filter's tagging
   // pass, which is free to pin or reorder the tab now that it is an ordinary
   // one, and an index taken before that can point at a different tab.
-  const int index = model->GetIndexOfWebContents(preview);
+  int index = model->GetIndexOfWebContents(preview);
   if (index == TabStripModel::kNoTab) {
     return;
+  }
+  // The expanded page is a new entry in the daily list, so it goes at the
+  // bottom, where Cmd+T puts one.  Left beside its host it turns up mid-list,
+  // or somewhere arbitrary when the host is a Favorite or a pinned item with
+  // no row in the list at all.  Out of the host's tab group too, or the end
+  // of the strip would not be the end of the list.  After promotion, because
+  // the strip scrolls a moved active tab into view only once its row shows.
+  if (!model->IsTabPinned(index)) {
+    index = model->MoveWebContentsAt(index, model->count() - 1,
+                                     /*select_after_move=*/false,
+                                     /*group=*/std::nullopt);
   }
   if (model->active_index() != index) {
     model->ActivateTabAt(index);
