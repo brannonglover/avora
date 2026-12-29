@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +10,9 @@ export type ToastMessage = {
   text: string;
   actionLabel?: string;
   onAction?: () => void;
+  // Something with no other visible effect just worked. Drawn as an accent
+  // pill, since the usual toast blends in with the address bar below it.
+  confirmation?: boolean;
 };
 
 const VISIBLE_MS = 4000;
@@ -44,16 +48,17 @@ export function Toast({ toast, onDismiss, bottom }: Props) {
       pointerEvents={toast.actionLabel ? 'auto' : 'none'}
       style={[
         styles.toast,
+        toast.confirmation && styles.confirmation,
         {
           bottom,
-          left: side,
-          right: side,
+          ...(toast.confirmation ? null : { left: side, right: side }),
           opacity,
           transform: [{ translateY: opacity.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
         },
       ]}
     >
-      <Text style={styles.text} numberOfLines={1}>
+      {toast.confirmation ? <Check size={18} color={colors.background} strokeWidth={2.5} /> : null}
+      <Text style={[styles.text, toast.confirmation && styles.confirmationText]} numberOfLines={1}>
         {toast.text}
       </Text>
       {toast.actionLabel ? (
@@ -92,5 +97,13 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   text: { color: colors.text, fontSize: 14, flexShrink: 1 },
+  confirmation: {
+    alignSelf: 'center',
+    gap: 8,
+    borderRadius: radius.pill,
+    borderWidth: 0,
+    backgroundColor: colors.accent,
+  },
+  confirmationText: { color: colors.background, fontWeight: '600' },
   action: { color: colors.accent, fontSize: 14, fontWeight: '600' },
 });

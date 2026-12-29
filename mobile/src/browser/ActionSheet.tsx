@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRef } from 'react';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLUMN_WIDTH, colors, radius } from './theme';
@@ -9,6 +10,9 @@ export type SheetAction = {
   icon: LucideIcon;
   onPress: () => void;
   destructive?: boolean;
+  // Set when onPress brings up a system sheet. iOS presents it from whatever
+  // is on top, and drops it if that's this menu on its way out.
+  afterClose?: boolean;
 };
 
 type Props = {
@@ -21,14 +25,36 @@ type Props = {
 
 export function ActionSheet({ visible, title, subtitle, actions, onClose }: Props) {
   const insets = useSafeAreaInsets();
+  const pending = useRef<(() => void) | null>(null);
+
+  // Only iOS reports the dismissal, and only iOS needs to wait for it.
+  const runPending = () => {
+    const action = pending.current;
+    pending.current = null;
+    action?.();
+  };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      onDismiss={runPending}
+    >
+      <View
+        accessibilityViewIsModal
         style={[styles.backdrop, { paddingLeft: 10 + insets.left, paddingRight: 10 + insets.right }]}
-        onPress={onClose}
       >
-        <Pressable style={[styles.sheet, { marginBottom: insets.bottom + 8 }]}>
+        {/* Behind the menu, not around it, or VoiceOver would read the whole
+            menu as one element and never reach its buttons. */}
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close menu"
+        />
+        <View style={[styles.sheet, { marginBottom: insets.bottom + 8 }]}>
           {title ? (
             <View style={styles.header}>
               <Text style={styles.title} numberOfLines={1}>
@@ -41,25 +67,27 @@ export function ActionSheet({ visible, title, subtitle, actions, onClose }: Prop
               ) : null}
             </View>
           ) : null}
-          {actions.map(({ label, icon: Icon, onPress, destructive }, i) => (
+          {actions.map(({ label, icon: Icon, onPress, destructive, afterClose }, i) => (
             <Pressable
               key={label}
+              accessibilityRole="button"
               style={({ pressed }) => [
                 styles.row,
                 i > 0 || title ? styles.rowDivider : null,
                 pressed && styles.rowPressed,
               ]}
               onPress={() => {
+                if (afterClose && Platform.OS === 'ios') pending.current = onPress;
                 onClose();
-                onPress();
+                if (!pending.current) onPress();
               }}
             >
               <Text style={[styles.label, destructive && styles.destructive]}>{label}</Text>
               <Icon size={20} color={destructive ? colors.danger : colors.textSecondary} />
             </Pressable>
           ))}
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

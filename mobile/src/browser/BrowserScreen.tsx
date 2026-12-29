@@ -464,8 +464,12 @@ export function BrowserScreen() {
           label: 'Copy Link',
           icon: Copy,
           onPress: () => {
-            Clipboard.setStringAsync(tab.url!).catch(() => {});
-            showToast({ text: 'Link copied' });
+            Clipboard.setStringAsync(tab.url!)
+              .then(() => {
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                showToast({ text: 'Link copied', confirmation: true });
+              })
+              .catch(() => showToast({ text: "Couldn't copy the link" }));
           },
         });
       }
@@ -489,6 +493,7 @@ export function BrowserScreen() {
       actions.push({
         label: 'Share',
         icon: ShareIcon,
+        afterClose: true,
         onPress: () => {
           Share.share(
             Platform.OS === 'ios' ? { url: activeTab.url! } : { message: activeTab.url! },
