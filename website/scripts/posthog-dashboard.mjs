@@ -46,7 +46,7 @@ const DOWNLOAD = "download_clicked";
 const LINK_SENT = "download_link_sent";
 // A click through to the iPhone and iPad app on the App Store.
 const APP_STORE = "app_store_clicked";
-const WEBSITE_EVENTS = new Set(["$pageview", DOWNLOAD, LINK_SENT]);
+const WEBSITE_EVENTS = new Set(["$pageview", DOWNLOAD, LINK_SENT, APP_STORE]);
 // Sent by the app once a day (src/chrome/browser/avora/avora_telemetry.cc).
 const ACTIVE = "app_active";
 // Recorded by the website for each Sparkle feed request
