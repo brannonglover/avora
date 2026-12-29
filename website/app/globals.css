@@ -436,6 +436,46 @@ button.download-button {
   text-underline-offset: 3px;
 }
 
+.also-iphone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin-top: 14px;
+  color: var(--link);
+  font-size: 15px;
+  text-underline-offset: 3px;
+}
+
+.also-mac {
+  margin-top: 24px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.also-mac .send-to-mac {
+  margin-top: 10px;
+}
+
+.send-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 11px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.send-to-mac .send-button {
+  margin-top: 0;
+}
+
 .download-meta {
   margin-top: 14px;
   color: var(--muted);
@@ -456,13 +496,18 @@ button.download-button {
   margin-bottom: 0;
 }
 
+.install-title {
+  position: relative;
+  margin-top: 56px;
+}
+
 .install {
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   max-width: 960px;
-  margin-top: 56px;
+  margin-top: 20px;
   counter-reset: step;
 }
 
@@ -706,6 +751,68 @@ code {
   margin-top: 6px;
   color: var(--muted);
   font-size: 15.5px;
+}
+
+/* iPhone and iPad */
+
+.mobile-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 56px;
+  align-items: center;
+}
+
+.mobile-get {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px 40px;
+  align-items: center;
+  margin-top: 36px;
+}
+
+.mobile-qr {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.mobile-qr img {
+  border-radius: 8px;
+}
+
+.mobile-qr p {
+  max-width: 8em;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.phones {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.phone {
+  flex: none;
+  height: auto;
+  /* The corner of the phone in the screenshot, 134px of 905 by 1934. */
+  border-radius: 14.8% / 6.93%;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.6);
+}
+
+.phone-front {
+  position: relative;
+  width: min(54%, 290px);
+}
+
+.phone-back {
+  width: min(48%, 260px);
+  margin-right: -7%;
+}
+
+.mobile-points {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 /* Intelligence */
@@ -970,6 +1077,17 @@ code {
   font-size: 14px;
 }
 
+@media (max-width: 1200px) {
+  .mobile-intro {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .mobile-points {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Below this the sidebar folds into a bar across the top. */
 @media (max-width: 900px) {
   .shell {
@@ -1040,6 +1158,7 @@ code {
   }
 
   .tour,
+  .mobile-intro,
   .principle,
   .generate,
   .generate ul {
@@ -1070,8 +1189,14 @@ code {
 
   .steps,
   .install,
-  .also {
+  .also,
+  .mobile-points {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* There is no second phone to scan it with. */
+  .mobile-qr {
+    display: none;
   }
 
   .steps {

@@ -87,7 +87,8 @@ change to `releases.json` there.
 
 PostHog counts page views and clicks on the three Download buttons, as a
 `download_clicked` event with `placement` (`hero`, `download-section` or
-`sidebar`) and `version`. It only runs when `NEXT_PUBLIC_POSTHOG_KEY` is set: in
+`sidebar`) and `version`. Links to the iPhone app send `app_store_clicked`
+instead, with the same placements plus `iphone-section`. It only runs when `NEXT_PUBLIC_POSTHOG_KEY` is set: in
 Vercel for the live site, and in `.env.local` if you want local visits counted.
 Events go through `/ingest` on the site, which `next.config.ts` forwards to
 PostHog, so ad blockers don't hide most visitors. The project is assumed to be
@@ -166,6 +167,15 @@ throwaway profile so no personal tabs or accounts appear:
 
 Don't capture the import dialog: it lists the real browser profiles on the Mac,
 even from a throwaway profile.
+
+The phones in the iPhone section (`iphone-*.webp`) are cut out of the App Store
+screenshots, and CSS rounds their corners. From the repo root:
+
+```sh
+cwebp -q 88 -crop 151 659 905 1934 mobile/app-store/avora-iphone-6.3-2.png -o website/public/shots/iphone-tabs.webp
+```
+
+`iphone-page.webp` is the same cut of `avora-iphone-6.3-1.png`.
 
 ### Tour recordings
 

@@ -30,3 +30,16 @@ export function trackLinkSent(method: LinkSendMethod, placement: DownloadPlaceme
     { transport: "sendBeacon" },
   );
 }
+
+export type AppStorePlacement = DownloadPlacement | "iphone-section";
+
+// A click through to the iPhone and iPad app. Kept apart from download_clicked,
+// which is only ever the Mac app.
+export function trackAppStore(placement: AppStorePlacement) {
+  if (!posthogKey) return;
+  posthog.capture(
+    "app_store_clicked",
+    { placement },
+    { transport: "sendBeacon" },
+  );
+}

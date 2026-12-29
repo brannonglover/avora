@@ -12,15 +12,19 @@ import {
   Microscope,
   Palette,
   ScrollText,
+  Smartphone,
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { downloadUrl, version } from "@/lib/release";
-import { trackDownload } from "@/lib/analytics";
+import { trackAppStore, trackDownload } from "@/lib/analytics";
+import { useIsIOS } from "@/lib/platform";
+import { appStoreUrl } from "@/lib/site";
 
 const SECTIONS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Overview", icon: Sparkles },
   { id: "tour", label: "Screenshots", icon: Images },
+  { id: "iphone", label: "iPhone and iPad", icon: Smartphone },
   { id: "intelligence", label: "Avora Intelligence", icon: Brain },
   { id: "download", label: "Download", icon: ArrowDownToLine },
 ];
@@ -38,6 +42,7 @@ const SPACES: { name: string; color: string; icon: LucideIcon }[] = [
 export function Sidebar({ page = "home" }: { page?: "home" | "releases" | "support" | "privacy" }) {
   const home = page === "home" ? "" : "/";
   const [active, setActive] = useState(page === "home" ? SECTIONS[0].id : "");
+  const ios = useIsIOS();
   const [space, setSpace] = useState(SPACES[2].name);
 
   useEffect(() => {
@@ -114,12 +119,14 @@ export function Sidebar({ page = "home" }: { page?: "home" | "releases" | "suppo
 
       <a
         className="sidebar-download"
-        href={downloadUrl}
-        download
-        onClick={() => trackDownload("sidebar", version)}
+        href={ios ? appStoreUrl : downloadUrl}
+        download={!ios}
+        onClick={() =>
+          ios ? trackAppStore("sidebar") : trackDownload("sidebar", version)
+        }
       >
         <ArrowDownToLine size={16} aria-hidden="true" />
-        Download
+        {ios ? "Get the app" : "Download"}
       </a>
 
       <div className="spaces" role="group" aria-label="Page colour, by Space">

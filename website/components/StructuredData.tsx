@@ -1,5 +1,12 @@
 import { downloadUrl, minimumMacOS, sizeLabel, version } from "@/lib/release";
-import { screenshots, siteDescription, siteUrl } from "@/lib/site";
+import {
+  appStoreUrl,
+  minimumIOS,
+  mobileScreenshots,
+  screenshots,
+  siteDescription,
+  siteUrl,
+} from "@/lib/site";
 
 const organizationId = `${siteUrl}/#organization`;
 
@@ -44,6 +51,21 @@ const data = {
         "Import from Arc, Chrome, Safari and Firefox",
         "Intelligence in DevTools that explains a page's layout and CSS",
       ],
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      publisher: { "@id": organizationId },
+    },
+    {
+      "@type": "MobileApplication",
+      "@id": `${siteUrl}/#mobile`,
+      name: "Avora Browser",
+      url: `${siteUrl}/#iphone`,
+      description:
+        "Avora for iPhone and iPad: Spaces, Favorites, pinned tabs and today's tabs, in sync with Avora on your Mac when you sign in.",
+      applicationCategory: "BrowserApplication",
+      operatingSystem: `iOS ${minimumIOS} or later, iPadOS ${minimumIOS} or later`,
+      downloadUrl: appStoreUrl,
+      image: `${siteUrl}${mobileScreenshots[0]}`,
+      screenshot: mobileScreenshots.map((path) => `${siteUrl}${path}`),
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       publisher: { "@id": organizationId },
     },

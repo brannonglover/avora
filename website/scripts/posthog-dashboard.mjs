@@ -44,6 +44,8 @@ const base = `${posthogUiHost}/api/projects/${project}`;
 const DOWNLOAD = "download_clicked";
 // A visitor who isn't on a Mac sending themselves the link (components/DownloadButton.tsx).
 const LINK_SENT = "download_link_sent";
+// A click through to the iPhone and iPad app on the App Store.
+const APP_STORE = "app_store_clicked";
 const WEBSITE_EVENTS = new Set(["$pageview", DOWNLOAD, LINK_SENT]);
 // Sent by the app once a day (src/chrome/browser/avora/avora_telemetry.cc).
 const ACTIVE = "app_active";
@@ -165,6 +167,16 @@ const WEBSITE_INSIGHTS = [
       series: [events(DOWNLOAD)],
       dateRange: { date_from: "-90d" },
       breakdownFilter: { breakdown: "version", breakdown_type: "event" },
+      trendsFilter: { display: "ActionsBarValue" },
+    }),
+  },
+  {
+    name: "App Store clicks by button",
+    description: "hero, iphone-section, download-section or sidebar.",
+    query: trends({
+      series: [events(APP_STORE)],
+      dateRange: { date_from: "-30d" },
+      ...breakdown("placement"),
       trendsFilter: { display: "ActionsBarValue" },
     }),
   },
@@ -399,6 +411,7 @@ const SECTIONS = [
       "Download clicks by version",
       "Links sent to a Mac",
       "Visits from a sent link",
+      "App Store clicks by button",
     ],
   },
   {

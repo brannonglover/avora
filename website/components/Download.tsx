@@ -18,9 +18,10 @@ export function Download() {
       <DownloadButton placement="download-section" />
 
       <a className="release-link" href={`/releases#${releaseAnchor(version)}`}>
-        What&apos;s new in Avora {version}
+        What&apos;s new in Avora {version} for Mac
       </a>
 
+      <h3 className="install-title">Setting up on your Mac</h3>
       <ol className="install">
         <li>
           <strong>Open the download.</strong> Double-click the Avora DMG.

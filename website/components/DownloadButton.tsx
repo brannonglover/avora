@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowDownToLine, Check, Link, Mail, Send } from "lucide-react";
+import { ArrowDownToLine, Check, Link, Mail, Send, Smartphone } from "lucide-react";
 import { downloadUrl, minimumMacOS, sizeLabel, version } from "@/lib/release";
+import { isIOS } from "@/lib/platform";
 import { siteUrl } from "@/lib/site";
 import {
   trackDownload,
   trackLinkSent,
   type DownloadPlacement,
 } from "@/lib/analytics";
+import { AppStoreButton } from "./AppStoreButton";
 
-type Fit = "ok" | "not-mac" | "intel";
+type Fit = "ok" | "ios" | "not-mac" | "intel";
 
 // navigator.userAgentData is Chromium-only and missing from lib.dom.
 type UserAgentData = {
@@ -18,10 +20,9 @@ type UserAgentData = {
 };
 
 async function detectFit(): Promise<Fit> {
-  // iPadOS reports itself as a Mac, so touch has to rule it out.
-  const isMac =
-    /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
-  if (!isMac) return "not-mac";
+  // First, because iPadOS reports itself as a Mac.
+  if (isIOS()) return "ios";
+  if (!/Macintosh/.test(navigator.userAgent)) return "not-mac";
 
   // Every Mac's user agent says Intel, so only this API can actually tell.
   // Browsers without it get the button and the requirements line.
@@ -31,8 +32,8 @@ async function detectFit(): Promise<Fit> {
   return hints?.architecture === "x86" ? "intel" : "ok";
 }
 
-const WARNINGS: Record<Exclude<Fit, "ok">, string> = {
-  "not-mac": "Avora is for Mac. Send yourself the link and download it there.",
+const WARNINGS: Record<"not-mac" | "intel", string> = {
+  "not-mac": "Avora is for Mac, iPhone and iPad. Send your Mac the link and download it there.",
   intel: "This Mac looks Intel-based. Avora needs Apple silicon for now.",
 };
 
@@ -48,6 +49,18 @@ export function DownloadButton({ placement }: { placement: DownloadPlacement }) 
   useEffect(() => {
     detectFit().then(setFit, () => {});
   }, []);
+
+  if (fit === "ios") {
+    return (
+      <div className="download">
+        <AppStoreButton placement={placement} />
+        <div className="also-mac">
+          <p>Have a Mac? Avora runs there too.</p>
+          <SendToMac placement={placement} secondary />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="download">
@@ -82,13 +95,25 @@ export function DownloadButton({ placement }: { placement: DownloadPlacement }) 
           Download the Mac app anyway
         </a>
       )}
+      <a className="also-iphone" href="#iphone">
+        <Smartphone size={16} aria-hidden="true" />
+        Also free for iPhone and iPad
+      </a>
     </div>
   );
 }
 
-// For phones, tablets and other computers: the share sheet where there is one
+// For anything but a Mac (on iPhone and iPad it comes second, after the App
+// Store): the share sheet where there is one
 // (AirDrop, Messages, Mail, Notes), otherwise copy the link or email it.
-function SendToMac({ placement }: { placement: DownloadPlacement }) {
+function SendToMac({
+  placement,
+  secondary = false,
+}: {
+  placement: DownloadPlacement;
+  secondary?: boolean;
+}) {
+  const buttonClass = secondary ? "send-button" : "download-button";
   const [canShare, setCanShare] = useState(false);
   const [copied, setCopied] = useState(false);
   // Shown when the browser won't copy, as some in-app browsers refuse.
@@ -127,7 +152,7 @@ function SendToMac({ placement }: { placement: DownloadPlacement }) {
 
   if (canShare) {
     return (
-      <button type="button" className="download-button" onClick={share}>
+      <button type="button" className={buttonClass} onClick={share}>
         <Send size={20} aria-hidden="true" />
         Send the link to your Mac
       </button>
@@ -136,7 +161,7 @@ function SendToMac({ placement }: { placement: DownloadPlacement }) {
 
   return (
     <div className="send-to-mac">
-      <button type="button" className="download-button" onClick={copy}>
+      <button type="button" className={buttonClass} onClick={copy}>
         {copied ? (
           <Check size={20} aria-hidden="true" />
         ) : (

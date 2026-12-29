@@ -11,12 +11,13 @@ export function Hero() {
       </div>
 
       <div className="hero-copy">
-        <p className="eyebrow">A Chromium browser for the Mac</p>
+        <p className="eyebrow">A browser for Mac, iPhone and iPad</p>
         <h1>A place for every tab.</h1>
         <p className="lede">
-          Avora runs your tabs down the side, gives work and life their own
-          Spaces and sign-ins, and tells you exactly why a page looks the way
-          it does.
+          On your Mac, Avora runs your tabs down the side, gives work and life
+          their own Spaces and sign-ins, and tells you exactly why a page looks
+          the way it does. On iPhone and iPad, your Spaces and tabs come with
+          you.
         </p>
         <DownloadButton placement="hero" />
       </div>

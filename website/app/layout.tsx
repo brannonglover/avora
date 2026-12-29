@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Sora } from "next/font/google";
-import { siteDescription as description, siteUrl } from "@/lib/site";
+import { appStoreId, siteDescription as description, siteUrl } from "@/lib/site";
 import "./globals.css";
 
 const sora = Sora({ variable: "--font-display", subsets: ["latin"] });
@@ -12,6 +12,8 @@ export const metadata: Metadata = {
   title,
   description,
   alternates: { canonical: "/" },
+  // Safari's App Store banner on iPhone and iPad.
+  itunes: { appId: appStoreId },
   openGraph: {
     title,
     description,
